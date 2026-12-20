@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>OtakuFlQma – Anime Wishlist | أنمياتي المنتظرة</title>
+    <meta
+      name="description"
+      content="اكتشف أنميات الموسم الجديد، اختر الأعمال التي تخطط لمشاهدتها، أنشئ صورة قائمتك للستوري، وشاهد اختيارات جمهور أوتاكو في القمة."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ar_AR" />
+    <meta property="og:site_name" content="OtakuFlQma" />
+    <meta property="og:title" content="OtakuFlQma – Anime Wishlist | أنمياتي المنتظرة" />
+    <meta
+      property="og:description"
+      content="اختار أنمياتك.. وشارك حماسك للموسم الجديد! صمّم صورة قائمتك وشاركها على منصات التواصل الاجتماعي."
+    />
+    <meta
+      property="og:image"
+      content="https://otakuflqma.app/assets/aistudio/file_000000009c288246bfcd7daae0e8cb8e_372f86d9.png"
+    />
+    <meta property="og:image:alt" content="شعار OtakuFlQma – أنمياتي المنتظرة" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="OtakuFlQma – Anime Wishlist | أنمياتي المنتظرة" />
+    <meta
+      name="twitter:description"
+      content="اختار أنمياتك.. وشارك حماسك للموسم الجديد! استعرض أنميات الموسم القادم وأنشئ صورة اختياراتك."
+    />
+    <meta
+      name="twitter:image"
+      content="https://otakuflqma.app/assets/aistudio/file_000000009c288246bfcd7daae0e8cb8e_372f86d9.png"
+    />
+    <meta name="theme-color" content="#101318" />
+    <link rel="canonical" href="https://otakuflqma.app/" />
+    <link
+      rel="icon"
+      type="image/png"
+      href="https://otakuflqma.app/assets/aistudio/file_000000009c288246bfcd7daae0e8cb8e_372f86d9.png"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;600;700;800&family=Barlow+Condensed:wght@600;700;800&family=Changa:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('otakuflqma_theme_v1');
+          var theme = saved === 'light' ? 'light' : 'dark';
+          var root = document.documentElement;
+          root.classList.toggle('dark', theme === 'dark');
+          root.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#101318' : '#F6F7F9');
+        } catch (e) {}
+      })();
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "OtakuFlQma – Anime Wishlist",
+        "alternateName": "أوتاكو في القمة",
+        "applicationCategory": "EntertainmentApplication",
+        "operatingSystem": "All",
+        "inLanguage": "ar",
+        "description": "منصة تفاعلية لاستعراض أنميات الموسم القادم، إنشاء قائمة المشاهدة الشخصية، وتصميم صورة مشاركة احترافية.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+  </head>
+  <body class="bg-[#F6F7F9] text-[#101318] dark:bg-[#101318] dark:text-[#F5F5F5] antialiased transition-colors duration-200 selection:bg-[#E60066] selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>

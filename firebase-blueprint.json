@@ -1,0 +1,471 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized admin user record mapped by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "editor"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Global active season and site branding settings.",
+      "type": "object",
+      "properties": {
+        "activeSeason": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(WINTER|SPRING|SUMMER|FALL)_[0-9]{4}$"
+        },
+        "nextSeason": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(WINTER|SPRING|SUMMER|FALL)_[0-9]{4}$"
+        },
+        "customLogoUrl": {
+          "type": "string",
+          "maxLength": 500000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["activeSeason", "nextSeason", "updatedAt"]
+    },
+    "SiteContentData": {
+      "title": "SiteContentData",
+      "description": "Editable Arabic editorial copy, announcements, FAQ, legal texts, and social links.",
+      "type": "object",
+      "properties": {
+        "heroTag": { "type": "string", "maxLength": 120 },
+        "heroTitle": { "type": "string", "maxLength": 200 },
+        "heroSubtitle": { "type": "string", "maxLength": 600 },
+        "heroPrimaryCta": { "type": "string", "maxLength": 80 },
+        "heroSecondaryCta": { "type": "string", "maxLength": 80 },
+        "aboutBadge": { "type": "string", "maxLength": 80 },
+        "aboutTitle": { "type": "string", "maxLength": 200 },
+        "aboutDescription": { "type": "string", "maxLength": 1500 },
+        "aboutPillars": { "type": "array" },
+        "privacyTitle": { "type": "string", "maxLength": 160 },
+        "privacyBody": { "type": "string", "maxLength": 8000 },
+        "termsTitle": { "type": "string", "maxLength": 160 },
+        "termsBody": { "type": "string", "maxLength": 8000 },
+        "faqTitle": { "type": "string", "maxLength": 160 },
+        "faqItems": { "type": "array" },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 300 },
+        "announcementType": { "type": "string", "enum": ["info", "warning", "promo"] },
+        "announcementLink": { "type": "string", "maxLength": 500 },
+        "footerBrandTitle": { "type": "string", "maxLength": 120 },
+        "footerTagline": { "type": "string", "maxLength": 300 },
+        "footerCopyright": { "type": "string", "maxLength": 200 },
+        "socialLinks": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "heroTag",
+        "heroTitle",
+        "heroSubtitle",
+        "heroPrimaryCta",
+        "heroSecondaryCta",
+        "aboutBadge",
+        "aboutTitle",
+        "aboutDescription",
+        "aboutPillars",
+        "privacyTitle",
+        "privacyBody",
+        "termsTitle",
+        "termsBody",
+        "faqTitle",
+        "faqItems",
+        "announcementEnabled",
+        "announcementText",
+        "announcementType",
+        "announcementLink",
+        "footerBrandTitle",
+        "footerTagline",
+        "footerCopyright",
+        "socialLinks",
+        "updatedAt"
+      ]
+    },
+    "SiteConfigSettings": {
+      "title": "SiteConfigSettings",
+      "description": "Global site configuration, theme defaults, SEO tags, and notification thresholds.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "maxLength": 120 },
+        "siteDescription": { "type": "string", "maxLength": 400 },
+        "faviconUrl": { "type": "string", "maxLength": 500000 },
+        "defaultTheme": { "type": "string", "enum": ["dark", "light"] },
+        "defaultLanguage": { "type": "string", "enum": ["ar", "en"] },
+        "showEstimatedDates": { "type": "boolean" },
+        "communityVotingDefaultOpen": { "type": "boolean" },
+        "privacyAnonymousNotice": { "type": "string", "maxLength": 300 },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 400 },
+        "notifyUpcomingDays": { "type": "integer" },
+        "notifyIncompleteArabic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "siteName",
+        "siteDescription",
+        "defaultTheme",
+        "defaultLanguage",
+        "showEstimatedDates",
+        "communityVotingDefaultOpen",
+        "privacyAnonymousNotice",
+        "seoTitle",
+        "seoDescription",
+        "notifyUpcomingDays",
+        "notifyIncompleteArabic",
+        "updatedAt"
+      ]
+    },
+    "SeasonMeta": {
+      "title": "SeasonMeta",
+      "description": "Anime season lifecycle and community voting window metadata.",
+      "type": "object",
+      "properties": {
+        "seasonKey": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(WINTER|SPRING|SUMMER|FALL)_[0-9]{4}$"
+        },
+        "seasonName": {
+          "type": "string",
+          "enum": ["WINTER", "SPRING", "SUMMER", "FALL"]
+        },
+        "year": { "type": "integer" },
+        "labelAr": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "labelEn": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "active", "finished", "archived"]
+        },
+        "votingOpen": { "type": "boolean" },
+        "votingStartAt": { "type": "string", "maxLength": 40 },
+        "votingEndAt": { "type": "string", "maxLength": 40 },
+        "isArchived": { "type": "boolean" },
+        "isHidden": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "seasonKey",
+        "seasonName",
+        "year",
+        "labelAr",
+        "labelEn",
+        "status",
+        "votingOpen",
+        "isArchived",
+        "updatedAt"
+      ]
+    },
+    "AnimeRecord": {
+      "title": "AnimeRecord",
+      "description": "Persisted anime record or editorial override (Arabic title, Arabic synopsis, schedule, visibility) inside a season.",
+      "type": "object",
+      "properties": {
+        "seasonKey": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(WINTER|SPRING|SUMMER|FALL)_[0-9]{4}$"
+        },
+        "animeId": { "type": "integer" },
+        "titleRomaji": { "type": "string", "maxLength": 250 },
+        "titleEnglish": { "type": "string", "maxLength": 250 },
+        "titleNative": { "type": "string", "maxLength": 250 },
+        "arabicTitle": { "type": "string", "maxLength": 250 },
+        "arabicSynopsis": { "type": "string", "maxLength": 2500 },
+        "description": { "type": "string", "maxLength": 2500 },
+        "coverImage": { "type": "string", "maxLength": 1000 },
+        "bannerImage": { "type": "string", "maxLength": 1000 },
+        "format": { "type": "string", "maxLength": 40 },
+        "category": {
+          "type": "string",
+          "enum": ["new", "new_season", "sequel", "movie"]
+        },
+        "genres": { "type": "array" },
+        "studios": { "type": "array" },
+        "startYear": { "type": "integer" },
+        "startMonth": { "type": "integer" },
+        "startDay": { "type": "integer" },
+        "datePrecision": {
+          "type": "string",
+          "enum": ["exact", "month", "year", "tba"]
+        },
+        "weekday": {
+          "type": "string",
+          "enum": ["saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "tba"]
+        },
+        "episodes": { "type": "integer" },
+        "episodesEstimated": { "type": "boolean" },
+        "sourceMaterial": { "type": "string", "maxLength": 40 },
+        "productionStatus": { "type": "string", "maxLength": 40 },
+        "popularity": { "type": "integer" },
+        "score": { "type": "number" },
+        "officialSiteUrl": { "type": "string", "maxLength": 500 },
+        "externalLinks": { "type": "array" },
+        "broadcastOverride": { "type": "string", "maxLength": 120 },
+        "hidden": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["draft", "in_review", "published", "needs_update", "archived"]
+        },
+        "dataSource": {
+          "type": "string",
+          "enum": ["anilist", "manual", "imported"]
+        },
+        "lastVerifiedAt": { "type": "string", "maxLength": 40 },
+        "isCustom": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "clearedFields": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "seasonKey",
+        "animeId",
+        "hidden",
+        "pinned",
+        "reviewStatus",
+        "isCustom",
+        "isDeleted",
+        "updatedAt"
+      ]
+    },
+    "UserSeasonWishlist": {
+      "title": "UserSeasonWishlist",
+      "description": "Authenticated user's saved anime wishlist and community picks for a specific season.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seasonKey": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(WINTER|SPRING|SUMMER|FALL)_[0-9]{4}$"
+        },
+        "animeIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "seasonKey", "animeIds", "updatedAt"]
+    },
+    "CommunityStats": {
+      "title": "CommunityStats",
+      "description": "Public season community voting aggregate counts.",
+      "type": "object",
+      "properties": {
+        "seasonKey": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(WINTER|SPRING|SUMMER|FALL)_[0-9]{4}$"
+        },
+        "totalParticipants": { "type": "integer" },
+        "totalSelections": { "type": "integer" },
+        "counts": { "type": "array" },
+        "lastUpdatedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seasonKey", "totalParticipants", "totalSelections", "counts", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable admin audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUsername": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorRole": { "type": "string", "maxLength": 30 },
+        "actionType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorUsername", "actorRole", "actionType", "entityType", "summary", "createdAt"]
+    },
+    "StudioPreset": {
+      "title": "StudioPreset",
+      "description": "Saved custom visual styling preset for OtakuFlQma Studio.",
+      "type": "object",
+      "properties": {
+        "presetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "studioScope": { "type": "string", "enum": ["post", "puzzle", "both"] },
+        "theme": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "accentHex": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "customBgStart": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "customBgEnd": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "gradientAngle": { "type": "integer" },
+        "customBgImageUrl": { "type": "string", "maxLength": 250000 },
+        "overlayOpacity": { "type": "number" },
+        "fontPreset": { "type": "string", "enum": ["changa", "alexandria", "ibm_arabic"] },
+        "cardRadius": { "type": "integer" },
+        "showLogo": { "type": "boolean" },
+        "logoPosition": { "type": "string", "enum": ["top_center", "top_right", "top_left"] },
+        "showFooter": { "type": "boolean" },
+        "socialHandle": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "defaultAspect": { "type": "string", "enum": ["portrait_4x5", "story_9x16", "square_1x1"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "presetId",
+        "name",
+        "studioScope",
+        "theme",
+        "accentHex",
+        "customBgStart",
+        "customBgEnd",
+        "gradientAngle",
+        "overlayOpacity",
+        "fontPreset",
+        "cardRadius",
+        "showLogo",
+        "logoPosition",
+        "showFooter",
+        "socialHandle",
+        "defaultAspect",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudioQueueItem": {
+      "title": "StudioQueueItem",
+      "description": "Scheduled social post or puzzle item in admin content queue.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "studioKind": { "type": "string", "enum": ["post", "puzzle"] },
+        "templateKind": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "seasonKey": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "aspect": { "type": "string", "enum": ["portrait_4x5", "story_9x16", "square_1x1"] },
+        "status": { "type": "string", "enum": ["draft", "ready", "posted"] },
+        "scheduledDate": { "type": "string", "maxLength": 30 },
+        "caption": { "type": "string", "maxLength": 2500 },
+        "animeTitles": { "type": "array" },
+        "configJson": { "type": "string", "maxLength": 12000 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "itemId",
+        "title",
+        "studioKind",
+        "templateKind",
+        "seasonKey",
+        "aspect",
+        "status",
+        "caption",
+        "animeTitles",
+        "configJson",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Admin role directory keyed by Firebase Auth UID."
+    },
+    "/site_settings/{docId}": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Global site settings singleton at /site_settings/global."
+    },
+    "/site_content/{docId}": {
+      "schema": { "$ref": "#/entities/SiteContentData" },
+      "description": "Global editable site content singleton at /site_content/global."
+    },
+    "/site_config/{docId}": {
+      "schema": { "$ref": "#/entities/SiteConfigSettings" },
+      "description": "Global site configuration singleton at /site_config/global."
+    },
+    "/seasons_meta/{seasonKey}": {
+      "schema": { "$ref": "#/entities/SeasonMeta" },
+      "description": "Season lifecycle metadata and voting status."
+    },
+    "/seasons_meta/{seasonKey}/anime/{animeId}": {
+      "schema": { "$ref": "#/entities/AnimeRecord" },
+      "description": "Anime catalog overrides and custom entries scoped to a season."
+    },
+    "/user_wishlists/{userId}/seasons/{seasonKey}": {
+      "schema": { "$ref": "#/entities/UserSeasonWishlist" },
+      "description": "Authenticated user's personal anime wishlist per season."
+    },
+    "/community_stats/{seasonKey}": {
+      "schema": { "$ref": "#/entities/CommunityStats" },
+      "description": "Season community aggregate voting statistics."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable admin activity audit logs."
+    },
+    "/studio_presets/{presetId}": {
+      "schema": { "$ref": "#/entities/StudioPreset" },
+      "description": "Admin custom styling presets for Post and Puzzle studios."
+    },
+    "/studio_queue/{itemId}": {
+      "schema": { "$ref": "#/entities/StudioQueueItem" },
+      "description": "Admin content calendar and scheduled post/puzzle queue."
+    }
+  }
+}

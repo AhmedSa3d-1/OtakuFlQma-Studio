@@ -1,0 +1,584 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSeasonKey(seasonKey) {
+      return seasonKey is string
+        && seasonKey.size() >= 9
+        && seasonKey.size() <= 32
+        && seasonKey.matches('^(WINTER|SPRING|SUMMER|FALL)_[0-9]{4}$');
+    }
+
+    function isSeasonPublicData(data) {
+      return (!('isArchived' in data) || data.isArchived == false)
+        && (!('status' in data) || data.status != 'archived')
+        && (!('isHidden' in data) || data.isHidden == false);
+    }
+
+    function isParentSeasonPublic(seasonKey) {
+      return exists(/databases/$(database)/documents/seasons_meta/$(seasonKey))
+        && isSeasonPublicData(get(/databases/$(database)/documents/seasons_meta/$(seasonKey)).data);
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email in ['mr.moataz.tawfik@gmail.com', 'ahmed.sa3d.ahmed92@gmail.com'];
+    }
+
+    function isRegisteredAdmin() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['super_admin', 'admin', 'editor'];
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || isRegisteredAdmin();
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin()
+        || (
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
+        );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['super_admin', 'admin', 'editor']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSettings(data) {
+      return data.keys().hasAll(['activeSeason', 'nextSeason', 'updatedAt'])
+        && data.keys().hasOnly(['activeSeason', 'nextSeason', 'customLogoUrl', 'updatedAt'])
+        && isValidSeasonKey(data.activeSeason)
+        && isValidSeasonKey(data.nextSeason)
+        && (!('customLogoUrl' in data) || data.customLogoUrl == null || (data.customLogoUrl is string && data.customLogoUrl.size() <= 500000))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteContent(data) {
+      return data.keys().hasAll([
+          'heroTag', 'heroTitle', 'heroSubtitle', 'heroPrimaryCta', 'heroSecondaryCta',
+          'aboutBadge', 'aboutTitle', 'aboutDescription', 'aboutPillars',
+          'privacyTitle', 'privacyBody', 'termsTitle', 'termsBody',
+          'faqTitle', 'faqItems', 'announcementEnabled', 'announcementText',
+          'announcementType', 'announcementLink', 'footerBrandTitle', 'footerTagline',
+          'footerCopyright', 'socialLinks', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'heroTag', 'heroTitle', 'heroSubtitle', 'heroPrimaryCta', 'heroSecondaryCta',
+          'aboutBadge', 'aboutTitle', 'aboutDescription', 'aboutPillars',
+          'privacyTitle', 'privacyBody', 'termsTitle', 'termsBody',
+          'faqTitle', 'faqItems', 'announcementEnabled', 'announcementText',
+          'announcementType', 'announcementLink', 'footerBrandTitle', 'footerTagline',
+          'footerCopyright', 'socialLinks', 'updatedAt'
+        ])
+        && data.heroTag is string && data.heroTag.size() <= 120
+        && data.heroTitle is string && data.heroTitle.size() <= 200
+        && data.heroSubtitle is string && data.heroSubtitle.size() <= 600
+        && data.heroPrimaryCta is string && data.heroPrimaryCta.size() <= 80
+        && data.heroSecondaryCta is string && data.heroSecondaryCta.size() <= 80
+        && data.aboutBadge is string && data.aboutBadge.size() <= 80
+        && data.aboutTitle is string && data.aboutTitle.size() <= 200
+        && data.aboutDescription is string && data.aboutDescription.size() <= 1500
+        && data.aboutPillars is list && data.aboutPillars.size() <= 12
+        && (data.aboutPillars.size() == 0 || data.aboutPillars[0] is map)
+        && data.privacyTitle is string && data.privacyTitle.size() <= 160
+        && data.privacyBody is string && data.privacyBody.size() <= 8000
+        && data.termsTitle is string && data.termsTitle.size() <= 160
+        && data.termsBody is string && data.termsBody.size() <= 8000
+        && data.faqTitle is string && data.faqTitle.size() <= 160
+        && data.faqItems is list && data.faqItems.size() <= 30
+        && (data.faqItems.size() == 0 || data.faqItems[0] is map)
+        && data.announcementEnabled is bool
+        && data.announcementText is string && data.announcementText.size() <= 300
+        && data.announcementType in ['info', 'warning', 'promo']
+        && data.announcementLink is string && data.announcementLink.size() <= 500
+        && data.footerBrandTitle is string && data.footerBrandTitle.size() <= 120
+        && data.footerTagline is string && data.footerTagline.size() <= 300
+        && data.footerCopyright is string && data.footerCopyright.size() <= 200
+        && data.socialLinks is list && data.socialLinks.size() <= 15
+        && (data.socialLinks.size() == 0 || data.socialLinks[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'siteName', 'siteDescription', 'defaultTheme', 'defaultLanguage',
+          'showEstimatedDates', 'communityVotingDefaultOpen', 'privacyAnonymousNotice',
+          'seoTitle', 'seoDescription', 'notifyUpcomingDays', 'notifyIncompleteArabic', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'siteName', 'siteDescription', 'faviconUrl', 'defaultTheme', 'defaultLanguage',
+          'showEstimatedDates', 'communityVotingDefaultOpen', 'privacyAnonymousNotice',
+          'seoTitle', 'seoDescription', 'notifyUpcomingDays', 'notifyIncompleteArabic', 'updatedAt'
+        ])
+        && data.siteName is string && data.siteName.size() <= 120
+        && data.siteDescription is string && data.siteDescription.size() <= 400
+        && (!('faviconUrl' in data) || data.faviconUrl == null || (data.faviconUrl is string && data.faviconUrl.size() <= 500000))
+        && data.defaultTheme in ['dark', 'light']
+        && data.defaultLanguage in ['ar', 'en']
+        && data.showEstimatedDates is bool
+        && data.communityVotingDefaultOpen is bool
+        && data.privacyAnonymousNotice is string && data.privacyAnonymousNotice.size() <= 300
+        && data.seoTitle is string && data.seoTitle.size() <= 160
+        && data.seoDescription is string && data.seoDescription.size() <= 400
+        && data.notifyUpcomingDays is int && data.notifyUpcomingDays >= 1 && data.notifyUpcomingDays <= 90
+        && data.notifyIncompleteArabic is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeasonMeta(data) {
+      return data.keys().hasAll([
+          'seasonKey', 'seasonName', 'year', 'labelAr', 'labelEn',
+          'status', 'votingOpen', 'isArchived', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seasonKey', 'seasonName', 'year', 'labelAr', 'labelEn',
+          'status', 'votingOpen', 'votingStartAt', 'votingEndAt', 'isArchived', 'isHidden', 'sortOrder', 'updatedAt'
+        ])
+        && isValidSeasonKey(data.seasonKey)
+        && data.seasonName in ['WINTER', 'SPRING', 'SUMMER', 'FALL']
+        && data.year is int && data.year >= 2000 && data.year <= 2040
+        && data.labelAr is string && data.labelAr.size() >= 1 && data.labelAr.size() <= 60
+        && data.labelEn is string && data.labelEn.size() >= 1 && data.labelEn.size() <= 60
+        && data.status in ['upcoming', 'active', 'finished', 'archived']
+        && data.votingOpen is bool
+        && (!('votingStartAt' in data) || data.votingStartAt == null || (data.votingStartAt is string && data.votingStartAt.size() <= 40))
+        && (!('votingEndAt' in data) || data.votingEndAt == null || (data.votingEndAt is string && data.votingEndAt.size() <= 40))
+        && data.isArchived is bool
+        && (!('isHidden' in data) || data.isHidden is bool)
+        && (!('sortOrder' in data) || data.sortOrder == null || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnimeRecord(data) {
+      return data.keys().hasAll([
+          'seasonKey', 'animeId', 'hidden', 'pinned',
+          'reviewStatus', 'isCustom', 'isDeleted', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seasonKey', 'animeId', 'titleRomaji', 'titleEnglish', 'titleNative',
+          'arabicTitle', 'arabicSynopsis', 'description', 'coverImage', 'bannerImage',
+          'format', 'category', 'genres', 'studios', 'startYear', 'startMonth', 'startDay',
+          'datePrecision', 'weekday', 'episodes', 'episodesEstimated', 'sourceMaterial',
+          'productionStatus', 'popularity', 'score', 'officialSiteUrl', 'externalLinks',
+          'broadcastOverride', 'hidden', 'pinned', 'reviewStatus', 'dataSource',
+          'lastVerifiedAt', 'isCustom', 'isDeleted', 'clearedFields', 'updatedAt'
+        ])
+        && isValidSeasonKey(data.seasonKey)
+        && data.animeId is int && data.animeId > 0
+        && (!('titleRomaji' in data) || data.titleRomaji == null || (data.titleRomaji is string && data.titleRomaji.size() <= 250))
+        && (!('titleEnglish' in data) || data.titleEnglish == null || (data.titleEnglish is string && data.titleEnglish.size() <= 250))
+        && (!('titleNative' in data) || data.titleNative == null || (data.titleNative is string && data.titleNative.size() <= 250))
+        && (!('arabicTitle' in data) || data.arabicTitle == null || (data.arabicTitle is string && data.arabicTitle.size() <= 250))
+        && (!('arabicSynopsis' in data) || data.arabicSynopsis == null || (data.arabicSynopsis is string && data.arabicSynopsis.size() <= 2500))
+        && (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 2500))
+        && (!('coverImage' in data) || data.coverImage == null || (data.coverImage is string && data.coverImage.size() <= 1000))
+        && (!('bannerImage' in data) || data.bannerImage == null || (data.bannerImage is string && data.bannerImage.size() <= 1000))
+        && (!('format' in data) || data.format == null || (data.format is string && data.format.size() <= 40))
+        && (!('category' in data) || data.category == null || data.category in ['new', 'new_season', 'sequel', 'movie'])
+        && (!('genres' in data) || (data.genres is list && data.genres.size() <= 25 && (data.genres.size() == 0 || data.genres[0] is string)))
+        && (!('studios' in data) || (data.studios is list && data.studios.size() <= 20 && (data.studios.size() == 0 || data.studios[0] is string)))
+        && (!('startYear' in data) || data.startYear == null || data.startYear is int)
+        && (!('startMonth' in data) || data.startMonth == null || data.startMonth is int)
+        && (!('startDay' in data) || data.startDay == null || data.startDay is int)
+        && (!('datePrecision' in data) || data.datePrecision == null || data.datePrecision in ['exact', 'month', 'year', 'tba'])
+        && (!('weekday' in data) || data.weekday == null || data.weekday in ['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'tba'])
+        && (!('episodes' in data) || data.episodes == null || data.episodes is int)
+        && (!('episodesEstimated' in data) || data.episodesEstimated is bool)
+        && (!('sourceMaterial' in data) || data.sourceMaterial == null || (data.sourceMaterial is string && data.sourceMaterial.size() <= 40))
+        && (!('productionStatus' in data) || data.productionStatus == null || (data.productionStatus is string && data.productionStatus.size() <= 40))
+        && (!('popularity' in data) || data.popularity == null || data.popularity is int)
+        && (!('score' in data) || data.score == null || ((data.score is int || data.score is float) && data.score >= 0 && data.score <= 100))
+        && (!('officialSiteUrl' in data) || data.officialSiteUrl == null || (data.officialSiteUrl is string && data.officialSiteUrl.size() <= 500))
+        && (!('externalLinks' in data) || (data.externalLinks is list && data.externalLinks.size() <= 15 && (data.externalLinks.size() == 0 || data.externalLinks[0] is map)))
+        && (!('broadcastOverride' in data) || data.broadcastOverride == null || (data.broadcastOverride is string && data.broadcastOverride.size() <= 120))
+        && data.hidden is bool
+        && data.pinned is bool
+        && data.reviewStatus in ['draft', 'in_review', 'published', 'needs_update', 'archived']
+        && (!('dataSource' in data) || data.dataSource in ['anilist', 'manual', 'imported'])
+        && (!('lastVerifiedAt' in data) || data.lastVerifiedAt == null || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 40))
+        && data.isCustom is bool
+        && data.isDeleted is bool
+        && (!data.isDeleted || data.hidden == true)
+        && (!('clearedFields' in data) || (data.clearedFields is list && data.clearedFields.size() <= 20 && (data.clearedFields.size() == 0 || data.clearedFields[0] is string)))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserWishlist(data) {
+      return data.keys().hasAll(['userId', 'seasonKey', 'animeIds', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'seasonKey', 'animeIds', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidSeasonKey(data.seasonKey)
+        && data.animeIds is list
+        && data.animeIds.size() <= 100
+        && (data.animeIds.size() == 0 || data.animeIds[0] is int)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityStats(data) {
+      return data.keys().hasAll(['seasonKey', 'totalParticipants', 'totalSelections', 'counts', 'updatedAt'])
+        && data.keys().hasOnly(['seasonKey', 'totalParticipants', 'totalSelections', 'counts', 'lastUpdatedAt', 'updatedAt'])
+        && isValidSeasonKey(data.seasonKey)
+        && data.totalParticipants is int && data.totalParticipants >= 0
+        && data.totalSelections is int && data.totalSelections >= 0
+        && data.counts is list && data.counts.size() <= 200
+        && (data.counts.size() == 0 || data.counts[0] is map)
+        && (!('lastUpdatedAt' in data) || data.lastUpdatedAt == null || (data.lastUpdatedAt is string && data.lastUpdatedAt.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorUsername', 'actorRole', 'actionType', 'entityType', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorUsername', 'actorRole', 'actionType', 'entityType', 'entityId', 'summary', 'createdAt'])
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && data.actorUsername is string && data.actorUsername.size() >= 1 && data.actorUsername.size() <= 80
+        && data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 30
+        && data.actionType is string && data.actionType.size() >= 1 && data.actionType.size() <= 40
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 40
+        && (!('entityId' in data) || data.entityId == null || (data.entityId is string && data.entityId.size() <= 80))
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStudioPreset(data) {
+      return data.keys().hasAll([
+          'presetId', 'name', 'studioScope', 'theme', 'accentHex',
+          'customBgStart', 'customBgEnd', 'gradientAngle', 'overlayOpacity',
+          'fontPreset', 'cardRadius', 'showLogo', 'logoPosition', 'showFooter',
+          'socialHandle', 'defaultAspect', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'presetId', 'name', 'studioScope', 'theme', 'accentHex',
+          'customBgStart', 'customBgEnd', 'gradientAngle', 'customBgImageUrl',
+          'overlayOpacity', 'fontPreset', 'cardRadius', 'showLogo', 'logoPosition',
+          'showFooter', 'socialHandle', 'defaultAspect', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.presetId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.studioScope in ['post', 'puzzle', 'both']
+        && data.theme is string && data.theme.size() >= 1 && data.theme.size() <= 32
+        && data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16
+        && data.customBgStart is string && data.customBgStart.size() >= 4 && data.customBgStart.size() <= 16
+        && data.customBgEnd is string && data.customBgEnd.size() >= 4 && data.customBgEnd.size() <= 16
+        && data.gradientAngle is int && data.gradientAngle >= 0 && data.gradientAngle <= 360
+        && (!('customBgImageUrl' in data) || data.customBgImageUrl == null || (data.customBgImageUrl is string && data.customBgImageUrl.size() <= 250000))
+        && (data.overlayOpacity is int || data.overlayOpacity is float) && data.overlayOpacity >= 0 && data.overlayOpacity <= 0.9
+        && data.fontPreset in ['changa', 'alexandria', 'ibm_arabic']
+        && data.cardRadius is int && data.cardRadius >= 0 && data.cardRadius <= 40
+        && data.showLogo is bool
+        && data.logoPosition in ['top_center', 'top_right', 'top_left']
+        && data.showFooter is bool
+        && data.socialHandle is string && data.socialHandle.size() >= 1 && data.socialHandle.size() <= 60
+        && data.defaultAspect in ['portrait_4x5', 'story_9x16', 'square_1x1']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudioQueueItem(data) {
+      return data.keys().hasAll([
+          'itemId', 'title', 'studioKind', 'templateKind', 'seasonKey',
+          'aspect', 'status', 'caption', 'animeTitles', 'configJson',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'itemId', 'title', 'studioKind', 'templateKind', 'seasonKey',
+          'aspect', 'status', 'scheduledDate', 'caption', 'animeTitles',
+          'configJson', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.itemId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.studioKind in ['post', 'puzzle']
+        && data.templateKind is string && data.templateKind.size() >= 1 && data.templateKind.size() <= 40
+        && data.seasonKey is string && data.seasonKey.size() >= 3 && data.seasonKey.size() <= 40
+        && data.aspect in ['portrait_4x5', 'story_9x16', 'square_1x1']
+        && data.status in ['draft', 'ready', 'posted']
+        && (!('scheduledDate' in data) || data.scheduledDate == null || (data.scheduledDate is string && data.scheduledDate.size() <= 30))
+        && data.caption is string && data.caption.size() <= 2500
+        && data.animeTitles is list && data.animeTitles.size() <= 20
+        && (data.animeTitles.size() == 0 || (data.animeTitles[0] is string && data.animeTitles[0].size() <= 160))
+        && data.configJson is string && data.configJson.size() <= 12000
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Connectivity Check Document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // 5. Admin RBAC Directory (PII Protected)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isSuperAdmin()
+        && isValidAdminMember(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isSuperAdmin()
+        && isValidAdminMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt']);
+      allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
+    }
+
+    // 6. Public Non-PII Global Site Configuration Singletons
+    match /site_settings/{docId} {
+      allow get: if docId == 'global';
+      allow create: if docId == 'global'
+        && isAdmin()
+        && isValidAdminSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if docId == 'global'
+        && isAdmin()
+        && isValidAdminSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activeSeason', 'nextSeason', 'customLogoUrl', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /site_content/{docId} {
+      allow get: if docId == 'global';
+      allow create: if docId == 'global'
+        && isAdmin()
+        && isValidSiteContent(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if docId == 'global'
+        && isAdmin()
+        && isValidSiteContent(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'heroTag', 'heroTitle', 'heroSubtitle', 'heroPrimaryCta', 'heroSecondaryCta',
+          'aboutBadge', 'aboutTitle', 'aboutDescription', 'aboutPillars',
+          'privacyTitle', 'privacyBody', 'termsTitle', 'termsBody',
+          'faqTitle', 'faqItems', 'announcementEnabled', 'announcementText',
+          'announcementType', 'announcementLink', 'footerBrandTitle', 'footerTagline',
+          'footerCopyright', 'socialLinks', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /site_config/{docId} {
+      allow get: if docId == 'global';
+      allow create: if docId == 'global'
+        && isAdmin()
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if docId == 'global'
+        && isAdmin()
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteName', 'siteDescription', 'faviconUrl', 'defaultTheme', 'defaultLanguage',
+          'showEstimatedDates', 'communityVotingDefaultOpen', 'privacyAnonymousNotice',
+          'seoTitle', 'seoDescription', 'notifyUpcomingDays', 'notifyIncompleteArabic', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 7. Seasons & Anime Subcollection (Master Gate Protected)
+    match /seasons_meta/{seasonKey} {
+      allow get: if isValidSeasonKey(seasonKey) && (isSeasonPublicData(existing()) || isAdmin());
+      allow list: if isSeasonPublicData(existing()) || isAdmin();
+      allow create: if isValidSeasonKey(seasonKey)
+        && isAdmin()
+        && isValidSeasonMeta(incoming())
+        && incoming().seasonKey == seasonKey
+        && incoming().updatedAt == request.time;
+      allow update: if isValidSeasonKey(seasonKey)
+        && isAdmin()
+        && isValidSeasonMeta(incoming())
+        && incoming().seasonKey == existing().seasonKey
+        && incoming().seasonName == existing().seasonName
+        && incoming().year == existing().year
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'labelAr', 'labelEn', 'status', 'votingOpen', 'votingStartAt', 'votingEndAt', 'isArchived', 'isHidden', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /anime/{animeId} {
+        allow get: if isValidSeasonKey(seasonKey)
+          && isValidId(animeId)
+          && ((isParentSeasonPublic(seasonKey) && (!('hidden' in existing()) || existing().hidden == false) && (!('isDeleted' in existing()) || existing().isDeleted == false)) || isAdmin());
+        allow list: if (isParentSeasonPublic(seasonKey) && (!('hidden' in existing()) || existing().hidden == false)) || isAdmin();
+        allow create: if isValidSeasonKey(seasonKey)
+          && isValidId(animeId)
+          && isAdmin()
+          && isValidAnimeRecord(incoming())
+          && exists(/databases/$(database)/documents/seasons_meta/$(seasonKey))
+          && incoming().seasonKey == seasonKey
+          && incoming().updatedAt == request.time;
+        allow update: if isValidSeasonKey(seasonKey)
+          && isValidId(animeId)
+          && isAdmin()
+          && isValidAnimeRecord(incoming())
+          && exists(/databases/$(database)/documents/seasons_meta/$(seasonKey))
+          && incoming().seasonKey == existing().seasonKey
+          && incoming().animeId == existing().animeId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'titleRomaji', 'titleEnglish', 'titleNative', 'arabicTitle', 'arabicSynopsis',
+            'description', 'coverImage', 'bannerImage', 'format', 'category', 'genres',
+            'studios', 'startYear', 'startMonth', 'startDay', 'datePrecision', 'weekday',
+            'episodes', 'episodesEstimated', 'sourceMaterial', 'productionStatus',
+            'popularity', 'score', 'officialSiteUrl', 'externalLinks', 'broadcastOverride',
+            'hidden', 'pinned', 'reviewStatus', 'dataSource', 'lastVerifiedAt',
+            'isCustom', 'isDeleted', 'clearedFields', 'updatedAt'
+          ]);
+        allow delete: if isValidSeasonKey(seasonKey) && isValidId(animeId) && isSuperAdmin();
+      }
+    }
+
+    // 8. Authenticated User Wishlists (Strictly Owner Isolated)
+    match /user_wishlists/{userId}/seasons/{seasonKey} {
+      allow get: if isValidId(userId) && isValidSeasonKey(seasonKey) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isValidSeasonKey(seasonKey)
+        && isOwner(userId)
+        && isValidUserWishlist(incoming())
+        && incoming().seasonKey == seasonKey
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidSeasonKey(seasonKey)
+        && isOwner(userId)
+        && isValidUserWishlist(incoming())
+        && incoming().userId == existing().userId
+        && incoming().seasonKey == existing().seasonKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['animeIds', 'updatedAt']);
+      allow delete: if isValidId(userId) && isValidSeasonKey(seasonKey) && isOwner(userId);
+    }
+
+    // 9. Community Aggregate Stats
+    match /community_stats/{seasonKey} {
+      allow get: if isValidSeasonKey(seasonKey) && (isParentSeasonPublic(seasonKey) || isAdmin());
+      allow list: if (existing().seasonKey is string && isParentSeasonPublic(existing().seasonKey)) || isAdmin();
+      allow create: if isValidSeasonKey(seasonKey)
+        && isAdmin()
+        && isValidCommunityStats(incoming())
+        && incoming().seasonKey == seasonKey
+        && incoming().updatedAt == request.time;
+      allow update: if isValidSeasonKey(seasonKey)
+        && isAdmin()
+        && isValidCommunityStats(incoming())
+        && incoming().seasonKey == existing().seasonKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalParticipants', 'totalSelections', 'counts', 'lastUpdatedAt', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 10. Immutable Admin Activity Audit Logs
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 11. Admin Studio Style Presets & Content Queue
+    match /studio_presets/{presetId} {
+      allow get: if isValidId(presetId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(presetId)
+        && isAdmin()
+        && isValidStudioPreset(incoming())
+        && incoming().presetId == presetId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(presetId)
+        && isAdmin()
+        && isValidStudioPreset(incoming())
+        && incoming().presetId == existing().presetId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'studioScope', 'theme', 'accentHex', 'customBgStart', 'customBgEnd',
+          'gradientAngle', 'customBgImageUrl', 'overlayOpacity', 'fontPreset', 'cardRadius',
+          'showLogo', 'logoPosition', 'showFooter', 'socialHandle', 'defaultAspect', 'updatedAt'
+        ]);
+      allow delete: if isValidId(presetId) && isAdmin();
+    }
+
+    match /studio_queue/{itemId} {
+      allow get: if isValidId(itemId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(itemId)
+        && isAdmin()
+        && isValidStudioQueueItem(incoming())
+        && incoming().itemId == itemId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidStudioQueueItem(incoming())
+        && incoming().itemId == existing().itemId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'studioKind', 'templateKind', 'seasonKey', 'aspect', 'status',
+          'scheduledDate', 'caption', 'animeTitles', 'configJson', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+  }
+}

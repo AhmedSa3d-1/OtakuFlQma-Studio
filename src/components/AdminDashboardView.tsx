@@ -1,0 +1,1095 @@
+import {
+  Activity,
+  AlertCircle,
+  Bell,
+  CalendarRange,
+  CheckCircle2,
+  ClipboardCheck,
+  Cloud,
+  Database,
+  FileEdit,
+  Film,
+  Image as ImageIcon,
+  KeyRound,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Menu,
+  PanelRightClose,
+  PanelRightOpen,
+  Puzzle,
+  RefreshCw,
+  Search,
+  Settings as SettingsIcon,
+  Shield,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFirebaseAuth } from '../firebase/FirebaseProvider';
+import { isFirebaseAdminSignedIn } from '../firebase/firestoreStore';
+import type {
+  AdminSessionUser,
+  AdminSettings,
+  SiteConfigSettings,
+} from '../types/anime';
+import {
+  FIREBASE_CLOUD_TOKEN,
+  claimAdminPasscode,
+  fetchAdminAuthStatus,
+  fetchAdminNotifications,
+  fetchAdminSeasons,
+  fetchGlobalAdminSearch,
+  loginAdminPasscode,
+  syncLocalDatabaseToFirestore,
+  type GlobalSearchResponse,
+} from '../utils/api';
+import { sortSeasonOptions, type SeasonOption } from '../utils/season';
+import { AdminActivityLogs } from './admin/AdminActivityLogs';
+import { AdminAnimeManager } from './admin/AdminAnimeManager';
+import { AdminAnimePostStudio } from './admin/AdminAnimePostStudio';
+import { AdminContentManager } from './admin/AdminContentManager';
+import { AdminDataBackup } from './admin/AdminDataBackup';
+import { AdminNotifications } from './admin/AdminNotifications';
+import { AdminOverview } from './admin/AdminOverview';
+import { AdminPuzzleGameStudio } from './admin/AdminPuzzleGameStudio';
+import { AdminReviewQuality } from './admin/AdminReviewQuality';
+import { AdminSeasonsManager } from './admin/AdminSeasonsManager';
+import { AdminSettingsPanel } from './admin/AdminSettingsPanel';
+import { AdminUsersRoles } from './admin/AdminUsersRoles';
+import { ROLE_LABELS_AR, type AdminSectionId } from './admin/adminTypes';
+
+interface AdminDashboardViewProps {
+  seasons: SeasonOption[];
+  settings: AdminSettings;
+  adminToken: string | null;
+  onTokenChange: (token: string | null) => void;
+  onSettingsUpdated: (settings: AdminSettings, siteConfig?: SiteConfigSettings) => void;
+  previewMode?: boolean;
+  onTogglePreviewMode?: () => void;
+  onOverridesChanged: () => void;
+}
+
+const NAV_ITEMS: Array<{
+  id: AdminSectionId;
+  label: string;
+  icon: typeof LayoutDashboard;
+  group: 'studio' | 'core' | 'cms' | 'system';
+}> = [
+  { id: 'post_studio', label: 'صانع بوستات الأنمي', icon: ImageIcon, group: 'studio' },
+  { id: 'puzzle_studio', label: 'صانع الألغاز والألعاب', icon: Puzzle, group: 'studio' },
+  { id: 'overview', label: 'النظرة العامة', icon: LayoutDashboard, group: 'core' },
+  { id: 'anime', label: 'إدارة الأنميات', icon: Film, group: 'core' },
+  { id: 'seasons', label: 'المواسم والجدول', icon: CalendarRange, group: 'core' },
+  { id: 'content', label: 'هوية وقنوات الاستوديو', icon: FileEdit, group: 'cms' },
+  { id: 'review', label: 'المراجعة والجودة', icon: ClipboardCheck, group: 'cms' },
+  { id: 'notifications', label: 'الإشعارات', icon: Bell, group: 'cms' },
+  { id: 'users', label: 'الفريق والصلاحيات', icon: Shield, group: 'system' },
+  { id: 'logs', label: 'سجل النشاطات', icon: Activity, group: 'system' },
+  { id: 'backup', label: 'البيانات والنسخ', icon: Database, group: 'system' },
+  { id: 'settings', label: 'الإعدادات العامة', icon: SettingsIcon, group: 'system' },
+];
+
+export function AdminDashboardView({
+  seasons,
+  settings,
+  adminToken,
+  onTokenChange,
+  onSettingsUpdated,
+  previewMode,
+  onTogglePreviewMode,
+  onOverridesChanged,
+}: AdminDashboardViewProps) {
+  const {
+    user: firebaseUser,
+    authReady: firebaseAuthReady,
+    isAdmin: firebaseIsAdmin,
+    adminRole: firebaseAdminRole,
+    checkingAdmin: firebaseCheckingAdmin,
+    signInWithGoogle,
+    signOutFirebase,
+  } = useFirebaseAuth();
+
+  const [authChecking, setAuthChecking] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [sessionUser, setSessionUser] = useState<AdminSessionUser | null>(null);
+  const [googleAuthLoading, setGoogleAuthLoading] = useState(false);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+
+  // Auth Inputs
+  const [usernameInput, setUsernameInput] = useState('');
+  const [displayNameInput, setDisplayNameInput] = useState('');
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const isCloudStorage = firebaseAuthReady && isFirebaseAdminSignedIn();
+  const effectiveToken = adminToken || (firebaseIsAdmin ? FIREBASE_CLOUD_TOKEN : null);
+  const effectiveUser = useMemo<AdminSessionUser | null>(() => {
+    if (sessionUser) return sessionUser;
+    if (firebaseIsAdmin && firebaseUser) {
+      return {
+        userId: 0,
+        username: firebaseUser.email || 'admin',
+        displayName: firebaseUser.displayName || firebaseUser.email || 'المدير السحابي',
+        role: firebaseAdminRole || 'super_admin',
+      };
+    }
+    return null;
+  }, [sessionUser, firebaseIsAdmin, firebaseUser, firebaseAdminRole]);
+
+  // Shell State — land directly in Creative Post Studio
+  const [activeSection, setActiveSection] = useState<AdminSectionId>('post_studio');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  // Cross-section focus state
+  const [animeFocusSeason, setAnimeFocusSeason] = useState<string>(settings.activeSeason);
+  const [animeFocusId, setAnimeFocusId] = useState<number | null>(null);
+  const [adminSeasons, setAdminSeasons] = useState<SeasonOption[] | null>(null);
+  const [adminSeasonsTick, setAdminSeasonsTick] = useState(0);
+
+  // Global Search
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<GlobalSearchResponse | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  // Toast Feedback
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const showToast = useCallback(
+    (type: 'success' | 'error', text: string) => {
+      let finalText = text;
+      if (
+        type === 'success' &&
+        !firebaseIsAdmin &&
+        effectiveToken &&
+        !text.includes('SQLite') &&
+        !text.includes('Google') &&
+        !text.includes('تصدير') &&
+        !text.includes('تنزيل') &&
+        !text.includes('تسجيل الدخول')
+      ) {
+        finalText = `${text} (حُفظ محليًا في SQLite فقط — اربط Google للمزامنة السحابية)`;
+      }
+      setToast({ type, text: finalText });
+    },
+    [firebaseIsAdmin, effectiveToken]
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const onTokenChangeRef = useRef(onTokenChange);
+  onTokenChangeRef.current = onTokenChange;
+  const verifiedTokenRef = useRef<string | null>(null);
+
+  // Verify auth session only when adminToken actually changes
+  useEffect(() => {
+    if (adminToken && verifiedTokenRef.current === adminToken) {
+      setAuthChecking(false);
+      return;
+    }
+
+    let cancelled = false;
+    setAuthChecking((prev) => (sessionUser ? prev : true));
+    fetchAdminAuthStatus(adminToken)
+      .then((res) => {
+        if (cancelled) return;
+        setNeedsSetup(res.needsSetup);
+        if (res.authenticated && res.user) {
+          verifiedTokenRef.current = adminToken;
+          setSessionUser(res.user);
+        } else {
+          verifiedTokenRef.current = null;
+          setSessionUser(null);
+          if (adminToken) onTokenChangeRef.current(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          verifiedTokenRef.current = null;
+          setSessionUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adminToken]);
+
+  // Load unread notifications count when logged in
+  useEffect(() => {
+    if (!effectiveToken || !effectiveUser) return;
+    let cancelled = false;
+    fetchAdminNotifications(effectiveToken)
+      .then((res) => {
+        if (!cancelled) setUnreadNotifications(res.unreadCount);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveToken, effectiveUser]);
+
+  // Load ALL seasons (including hidden/archived) for admin editing tools
+  useEffect(() => {
+    if (!effectiveToken || !effectiveUser) {
+      setAdminSeasons(null);
+      return;
+    }
+    let cancelled = false;
+    fetchAdminSeasons(effectiveToken)
+      .then((res) => {
+        if (cancelled) return;
+        const mapped: SeasonOption[] = sortSeasonOptions(
+          res.seasons.map((s) => ({
+            key: s.seasonKey,
+            season: s.seasonName,
+            year: s.year,
+            labelAr: s.labelAr,
+            labelEn: s.labelEn,
+            fullLabel: `${s.labelEn} – ${s.labelAr}`,
+            sortOrder: s.sortOrder ?? null,
+            isHidden: Boolean(s.isHidden),
+          }))
+        );
+        setAdminSeasons(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveToken, effectiveUser, adminSeasonsTick, seasons]);
+
+  // Global Search debounce
+  useEffect(() => {
+    if (!effectiveToken || !effectiveUser || searchQuery.trim().length < 2) {
+      setSearchResults(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSearching(true);
+      fetchGlobalAdminSearch(effectiveToken, searchQuery.trim())
+        .then((res) => {
+          setSearchResults(res);
+          setSearchOpen(true);
+        })
+        .catch(() => {})
+        .finally(() => setSearching(false));
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [searchQuery, effectiveToken, effectiveUser]);
+
+  // Close search dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Close mobile drawer on Escape key
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileDrawerOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [mobileDrawerOpen]);
+
+  const handleGoogleLogin = async () => {
+    setAuthError(null);
+    setGoogleAuthLoading(true);
+    try {
+      const user = await signInWithGoogle();
+      if (user) {
+        showToast('success', `تم الاتصال بحساب ${user.displayName || user.email} عبر Firebase.`);
+      }
+    } catch (err) {
+      setAuthError((err as Error).message || 'تعذر تسجيل الدخول عبر Google.');
+    } finally {
+      setGoogleAuthLoading(false);
+    }
+  };
+
+  const handleCloudSync = async () => {
+    if (!effectiveToken || !firebaseIsAdmin) return;
+    setCloudSyncing(true);
+    try {
+      const res = await syncLocalDatabaseToFirestore(effectiveToken);
+      showToast(
+        'success',
+        `تمت مزامنة البيانات إلى Cloud Firestore (${res.restoredRecords} أنمي، ${res.restoredSeasons} موسم).`
+      );
+      setAdminSeasonsTick((t) => t + 1);
+      onOverridesChanged();
+    } catch (err) {
+      showToast('error', (err as Error).message || 'تعذر مزامنة البيانات إلى السحابة.');
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const res = needsSetup
+        ? await claimAdminPasscode(
+            passcodeInput,
+            usernameInput.trim() || undefined,
+            displayNameInput.trim() || undefined
+          )
+        : await loginAdminPasscode(passcodeInput, usernameInput.trim() || undefined);
+      verifiedTokenRef.current = res.token;
+      setSessionUser(res.user);
+      onTokenChangeRef.current(res.token);
+      setPasscodeInput('');
+      setNeedsSetup(false);
+      showToast('success', `مرحبًا ${res.user.displayName}، تم تسجيل الدخول بنجاح.`);
+    } catch (err) {
+      setAuthError((err as Error).message || 'بيانات الدخول غير صحيحة.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const jumpToAnimeEditor = useCallback((seasonKey: string, animeId?: number) => {
+    setAnimeFocusSeason(seasonKey);
+    setAnimeFocusId(animeId ?? null);
+    setActiveSection('anime');
+    setSearchOpen(false);
+    setMobileDrawerOpen(false);
+  }, []);
+
+  const navigateSection = useCallback((section: AdminSectionId, seasonKey?: string, animeId?: number) => {
+    if (section === 'anime' && seasonKey) {
+      setAnimeFocusSeason(seasonKey);
+      setAnimeFocusId(animeId ?? null);
+    } else if (section !== 'anime') {
+      setAnimeFocusId(null);
+    }
+    setActiveSection(section);
+    setSearchOpen(false);
+    setMobileDrawerOpen(false);
+  }, []);
+
+  const handleAnimeNotify = useCallback(
+    (msg: string, kind: 'success' | 'error' = 'success') => {
+      showToast(kind, msg);
+    },
+    [showToast]
+  );
+
+  const handleNavigateOverviewSection = useCallback(
+    (section: AdminSectionId) => {
+      navigateSection(section);
+    },
+    [navigateSection]
+  );
+
+  const handleJumpToAnimeSeason = useCallback(
+    (seasonKey: string) => {
+      jumpToAnimeEditor(seasonKey);
+    },
+    [jumpToAnimeEditor]
+  );
+
+  const handleAdminDataChanged = useCallback(() => {
+    setAdminSeasonsTick((t) => t + 1);
+    onOverridesChanged();
+  }, [onOverridesChanged]);
+
+  const adminSeasonOptions = useMemo(() => adminSeasons ?? seasons, [adminSeasons, seasons]);
+
+  const handleSettingsSaved = useCallback(
+    (nextSettings: AdminSettings, nextCfg?: SiteConfigSettings) => {
+      onSettingsUpdated(nextSettings, nextCfg);
+      handleAdminDataChanged();
+    },
+    [onSettingsUpdated, handleAdminDataChanged]
+  );
+
+  // Auth loading
+  if (authChecking || !firebaseAuthReady || firebaseCheckingAdmin) {
+    return (
+      <section className="mx-auto max-w-md px-4 py-20">
+        <div className="h-64 animate-pulse rounded-2xl border border-[#101318]/10 bg-white dark:border-white/10 dark:bg-[#181B22]" />
+      </section>
+    );
+  }
+
+  // Unauthenticated View (Google Cloud Auth or Passcode)
+  if (!effectiveToken || !effectiveUser) {
+    return (
+      <section className="mx-auto max-w-md px-4 py-14 sm:py-20">
+        <form
+          noValidate
+          onSubmit={handleAuthSubmit}
+          className="rounded-2xl border border-[#101318]/12 bg-white dark:border-white/12 dark:bg-[#181B22] surface-elevated p-6 sm:p-8 space-y-5"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E60066]/15 text-[#E60066]">
+              {needsSetup ? <KeyRound className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
+            </div>
+            <div>
+              <h1 className="font-display text-lg font-bold text-[#101318] dark:text-[#F5F5F5]">
+                {needsSetup ? 'تفعيل استوديو OtakuFlQma' : 'تسجيل الدخول لاستوديو الإدارة'}
+              </h1>
+              <p className="text-xs text-[#4B5563] dark:text-[#BEBBB5]">
+                بوابة المشرف الحصرية — إدارة المواسم وصناعة بوستات وألغاز الأنمي وحفظها سحابيًا.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="rounded-xl border border-[#D4AF65]/35 bg-[#D4AF65]/8 px-3.5 py-2.5 text-[11px] text-[#101318] dark:text-[#F5F5F5]">
+              <p className="font-bold text-[#9A721E] dark:text-[#D4AF65]">
+                1. الدخول السحابي عبر Google (موصى به)
+              </p>
+              <p className="mt-0.5 text-[#4B5563] dark:text-[#BEBBB5] leading-relaxed">
+                يحفظ المواسم وأعمال الأنمي مباشرة في Cloud Firestore للوصول إليها من أي جهاز.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              disabled={googleAuthLoading}
+              data-testid="admin-google-login-btn"
+              className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#D4AF65]/45 bg-[#101318] dark:bg-white/[0.06] py-2.5 text-sm font-bold text-white hover:bg-[#1E222B] dark:hover:bg-white/[0.12] disabled:opacity-60 transition-colors"
+            >
+              <Cloud className="h-4 w-4 text-[#D4AF65]" />
+              <span>
+                {googleAuthLoading
+                  ? 'جارٍ الاتصال بحساب Google...'
+                  : 'تسجيل الدخول عبر Google (Firebase Cloud)'}
+              </span>
+            </button>
+          </div>
+
+          {firebaseUser && !firebaseIsAdmin && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+              <span>الحساب ({firebaseUser.email}) غير مسجل كمدير سحابي.</span>
+              <button
+                type="button"
+                onClick={() => void signOutFirebase()}
+                className="underline font-bold shrink-0"
+              >
+                تبديل الحساب
+              </button>
+            </div>
+          )}
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-[#101318]/10 dark:border-white/10" />
+            <span className="mx-3 shrink text-[11px] font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
+              2. أو رمز الإدارة المحلي (SQLite فقط)
+            </span>
+            <div className="flex-grow border-t border-[#101318]/10 dark:border-white/10" />
+          </div>
+
+          <div
+            data-testid="admin-local-passcode-warning"
+            className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-900 dark:text-amber-200"
+          >
+            <strong>ملاحظة هامة:</strong> الدخول عبر رمز المرور يدير قاعدة SQLite المحلية على السيرفر فقط،{' '}
+            <strong>ولا يزامن التعديلات مع Cloud Firestore</strong> ما لم تربط حساب Google الإداري.
+          </div>
+
+          {authError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{authError}</span>
+            </div>
+          )}
+
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
+                اسم المستخدم {needsSetup ? '(افتراضي: admin)' : '(اختياري للمدير العام)'}
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                placeholder="admin"
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+              />
+            </div>
+
+            {needsSetup && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
+                  الاسم المعروض في اللوحة
+                </label>
+                <input
+                  type="text"
+                  value={displayNameInput}
+                  onChange={(e) => setDisplayNameInput(e.target.value)}
+                  placeholder="المدير العام"
+                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
+                رمز المرور (Passcode)
+              </label>
+              <input
+                type="password"
+                dir="ltr"
+                required
+                minLength={needsSetup ? 6 : 1}
+                value={passcodeInput}
+                onChange={(e) => setPasscodeInput(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={authLoading}
+            className="w-full rounded-xl bg-[#E60066] py-2.5 text-sm font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
+          >
+            {authLoading
+              ? 'جارٍ التحقق...'
+              : needsSetup
+                ? 'اعتماد الرمز والدخول'
+                : 'دخول لوحة الإدارة'}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
+  const renderSidebarLinks = (isMobile = false) => (
+    <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-4">
+      {(
+        [
+          { key: 'studio', title: 'استوديو التصميم والمحتوى' },
+          { key: 'core', title: 'الإدارة الأساسية' },
+          { key: 'cms', title: 'المحتوى والجودة' },
+          { key: 'system', title: 'النظام والأمان' },
+        ] as const
+      ).map((grp) => (
+        <div key={grp.key} className="space-y-1">
+          {(!sidebarCollapsed || isMobile) && (
+            <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#4B5563] dark:text-[#BEBBB5]/70">
+              {grp.title}
+            </p>
+          )}
+          {NAV_ITEMS.filter((item) => item.group === grp.key).map((item) => {
+            const Icon = item.icon;
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                title={item.label}
+                onClick={() => navigateSection(item.id)}
+                className={`flex w-full items-center justify-between gap-2.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  isMobile ? 'min-h-[44px] py-3' : 'py-2.5'
+                } ${
+                  active
+                    ? 'bg-[#E60066] text-white shadow-sm'
+                    : 'text-[#374151] hover:bg-[#F6F7F9] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/[0.06] dark:hover:text-[#F5F5F5]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {(!sidebarCollapsed || isMobile) && (
+                    <span className="truncate">{item.label}</span>
+                  )}
+                </span>
+                {item.id === 'notifications' && unreadNotifications > 0 && (
+                  <span
+                    className={`font-mono-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      active
+                        ? 'bg-white text-[#E60066]'
+                        : 'bg-[#E60066] text-white'
+                    }`}
+                  >
+                    {unreadNotifications}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+
+  return (
+    <div className="mx-auto max-w-[1600px] overflow-x-hidden px-2 py-3 sm:px-4 sm:py-4 lg:px-6">
+      <div className="flex min-h-[calc(100vh-9rem)] max-w-full overflow-x-clip rounded-2xl border border-[#101318]/12 bg-[#F6F7F9] dark:border-white/[0.08] dark:bg-[#101318]">
+        {/* Desktop Collapsible Sidebar */}
+        <aside
+          className={`hidden lg:flex flex-col shrink-0 border-l border-[#101318]/10 bg-white dark:border-white/[0.08] dark:bg-[#181B22] transition-all duration-200 ${
+            sidebarCollapsed ? 'w-[74px]' : 'w-64'
+          }`}
+        >
+          <div className="flex h-14 items-center justify-between border-b border-[#101318]/10 dark:border-white/[0.08] px-3">
+            {!sidebarCollapsed && (
+              <span className="font-display text-sm font-bold text-[#101318] dark:text-[#F5F5F5] truncate">
+                نظام إدارة OtakuFlQma
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              aria-label="طي أو توسيع القائمة الجانبية"
+              className="rounded-lg p-1.5 text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-[#F5F5F5]"
+            >
+              {sidebarCollapsed ? (
+                <PanelRightOpen className="h-4 w-4" />
+              ) : (
+                <PanelRightClose className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+          {renderSidebarLinks(false)}
+        </aside>
+
+        {/* Mobile Drawer Overlay */}
+        {mobileDrawerOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="قائمة أقسام الإدارة"
+            className="fixed inset-0 z-50 flex justify-start lg:hidden bg-black/60 backdrop-blur-sm"
+            onClick={() => setMobileDrawerOpen(false)}
+          >
+            <aside
+              onClick={(e) => e.stopPropagation()}
+              className="flex h-full w-72 max-w-[85vw] flex-col border-l border-[#101318]/10 bg-white shadow-2xl dark:border-white/10 dark:bg-[#181B22]"
+            >
+              <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#101318]/10 dark:border-white/10 px-4">
+                <span className="font-display text-sm font-bold text-[#101318] dark:text-[#F5F5F5]">
+                  لوحة الإدارة CMS
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(false)}
+                  aria-label="إغلاق قائمة الإدارة"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#101318]/12 text-[#4B5563] hover:text-[#101318] dark:border-white/12 dark:text-[#BEBBB5] dark:hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              {renderSidebarLinks(true)}
+            </aside>
+          </div>
+        )}
+
+        {/* Workspace Main Column */}
+        <div className="flex flex-1 flex-col min-w-0">
+          {/* Topbar */}
+          <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-[#101318]/10 bg-white/95 dark:border-white/[0.08] dark:bg-[#181B22]/95 px-3 sm:px-4 py-2.5 backdrop-blur-sm">
+            <div className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px]">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label="فتح قائمة الإدارة"
+                aria-expanded={mobileDrawerOpen}
+                className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 text-xs font-bold text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] lg:hidden"
+              >
+                <Menu className="h-4 w-4 shrink-0" />
+                <span className="md:hidden">القائمة</span>
+              </button>
+
+              {/* Global Search */}
+              <div ref={searchBoxRef} className="relative flex-1 min-w-0 max-w-md">
+                <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4B5563] dark:text-[#BEBBB5]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onFocus={() => searchResults && setSearchOpen(true)}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="بحث شامل: أنمي، موسم، صفحة، سجل نشاط..."
+                  className="min-h-[42px] md:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] pr-9 pl-3 py-1.5 text-xs text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+                />
+                {searching && (
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-[#E60066]">
+                    ...
+                  </span>
+                )}
+
+                {searchOpen && searchResults && (
+                  <div className="absolute right-0 left-0 top-full z-40 mt-1.5 max-h-96 overflow-y-auto rounded-xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] shadow-2xl p-3 space-y-3 text-xs">
+                    {searchResults.anime.length === 0 &&
+                    searchResults.seasons.length === 0 &&
+                    searchResults.pages.length === 0 &&
+                    searchResults.logs.length === 0 ? (
+                      <p className="py-4 text-center text-[#4B5563] dark:text-[#BEBBB5]">
+                        لا توجد نتائج مطابقة لـ "{searchQuery}"
+                      </p>
+                    ) : (
+                      <>
+                        {searchResults.anime.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
+                              الأنميات
+                            </p>
+                            {searchResults.anime.map((a) => (
+                              <button
+                                key={`${a.seasonKey}-${a.id}`}
+                                type="button"
+                                onClick={() => jumpToAnimeEditor(a.seasonKey, a.id)}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
+                              >
+                                <span className="font-semibold text-[#101318] dark:text-[#F5F5F5] truncate">
+                                  {a.title}
+                                </span>
+                                <span className="font-mono-nums text-[10px] text-[#4B5563] dark:text-[#BEBBB5] shrink-0">
+                                  {a.seasonKey}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {searchResults.seasons.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
+                              المواسم
+                            </p>
+                            {searchResults.seasons.map((s) => (
+                              <button
+                                key={s.seasonKey}
+                                type="button"
+                                onClick={() => navigateSection('seasons')}
+                                className="flex w-full items-center justify-between rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
+                              >
+                                <span className="font-semibold text-[#101318] dark:text-[#F5F5F5]">
+                                  {s.labelAr}
+                                </span>
+                                <span className="font-mono-nums text-[10px] text-[#4B5563] dark:text-[#BEBBB5]">
+                                  {s.seasonKey}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {searchResults.pages.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
+                              صفحات المحتوى
+                            </p>
+                            {searchResults.pages.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => navigateSection('content')}
+                                className="block w-full rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
+                              >
+                                <p className="font-semibold text-[#101318] dark:text-[#F5F5F5]">
+                                  {p.title}
+                                </p>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                title={
+                  isCloudStorage
+                    ? 'التعديلات والقوالب تُحفظ سحابيًا في Firebase Cloud Firestore'
+                    : 'التعديلات تُحفظ محليًا في قاعدة SQLite على السيرفر'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap ${
+                  isCloudStorage
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                }`}
+              >
+                {isCloudStorage ? (
+                  <Cloud className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <Database className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>{isCloudStorage ? 'سحابي Firestore' : 'محلي SQLite'}</span>
+              </span>
+
+              {firebaseIsAdmin ? (
+                <button
+                  type="button"
+                  onClick={handleCloudSync}
+                  disabled={cloudSyncing}
+                  title="مزامنة البيانات المحلية إلى Firebase Cloud Firestore"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
+                  <span className="hidden sm:inline">
+                    {cloudSyncing ? 'جارٍ المزامنة...' : 'متصل بـ Firestore'}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  disabled={googleAuthLoading}
+                  title="اربط حساب Google لحفظ التعديلات في سحابة Firebase Firestore بشكل دائم"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
+                >
+                  <Cloud className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">ربط Google للسحابة</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => navigateSection('notifications')}
+                aria-label="الإشعارات"
+                className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[#101318]/15 dark:border-white/15 text-[#4B5563] dark:text-[#BEBBB5] hover:text-[#101318] dark:hover:text-[#F5F5F5]"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadNotifications > 0 && (
+                  <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E60066] px-1 font-mono-nums text-[9px] font-bold text-white">
+                    {unreadNotifications}
+                  </span>
+                )}
+              </button>
+
+              <div className="hidden md:flex flex-col items-end px-2 leading-tight">
+                <span className="text-xs font-bold text-[#101318] dark:text-[#F5F5F5]">
+                  {effectiveUser.displayName}
+                </span>
+                <span className="text-[10px] text-[#9A721E] dark:text-[#D4AF65]">
+                  {ROLE_LABELS_AR[effectiveUser.role]}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  verifiedTokenRef.current = null;
+                  onTokenChangeRef.current(null);
+                  setSessionUser(null);
+                  void signOutFirebase();
+                }}
+                title="تسجيل الخروج"
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 px-2.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-500/10"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">خروج</span>
+              </button>
+            </div>
+          </header>
+
+          {/* Persistent Cloud vs Local Storage Status Banner */}
+          {firebaseIsAdmin ? (
+            <div
+              data-testid="admin-cloud-connected-banner"
+              className="mx-4 mt-3 sm:mx-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-900 dark:text-emerald-200"
+            >
+              <span className="flex items-center gap-2 font-semibold">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  متصل سحابيًا عبر Google ({firebaseUser?.email || 'حساب الإدارة'}) — جميع التعديلات تُحفظ في Cloud Firestore مباشرة.
+                </span>
+              </span>
+            </div>
+          ) : (
+            <div
+              data-testid="admin-local-only-banner"
+              role="status"
+              className="mx-4 mt-3 sm:mx-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/45 bg-amber-500/12 px-4 py-2.5 text-xs text-amber-950 dark:text-amber-100"
+            >
+              <span className="flex items-center gap-2 font-semibold leading-relaxed">
+                <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  <strong>وضع محلي فقط (SQLite):</strong> أنت مسجّل برمز الإدارة المحلي دون ربط Google — التعديلات تُحفظ محليًا فقط ولن تتزامن مع Cloud Firestore قبل تسجيل الدخول بحساب Google الإداري.
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={googleAuthLoading}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#101318] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E222B] dark:bg-[#D4AF65] dark:text-[#101318] disabled:opacity-60"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                {googleAuthLoading ? 'جارٍ الاتصال...' : 'تسجيل الدخول عبر Google للنشر السحابي'}
+              </button>
+            </div>
+          )}
+
+          {/* Global Floating Toast (stays visible above z-50 modals) */}
+          {toast && (
+            <div className="fixed top-4 left-4 right-4 sm:right-auto sm:w-full sm:max-w-md z-[80]">
+              <div
+                role="status"
+                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-2xl backdrop-blur-md ${
+                  toast.type === 'success'
+                    ? 'border-emerald-500/45 bg-emerald-50/95 text-emerald-900 dark:bg-emerald-950/95 dark:text-emerald-100'
+                    : 'border-rose-500/50 bg-rose-50/95 text-rose-900 dark:bg-rose-950/95 dark:text-rose-100'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {toast.type === 'success' ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
+                  )}
+                  <span>{toast.text}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setToast(null)}
+                  aria-label="إغلاق التنبيه"
+                  className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Active Section Content */}
+          <div className="flex-1 p-4 sm:p-6">
+            {activeSection === 'post_studio' && (
+              <AdminAnimePostStudio
+                seasons={adminSeasonOptions}
+                activeSeasonKey={settings.activeSeason}
+                customLogoUrl={settings.customLogoUrl}
+                token={effectiveToken}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'puzzle_studio' && (
+              <AdminPuzzleGameStudio
+                seasons={adminSeasonOptions}
+                activeSeasonKey={settings.activeSeason}
+                customLogoUrl={settings.customLogoUrl}
+                token={effectiveToken}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'overview' && (
+              <AdminOverview token={effectiveToken} onNavigateSection={handleNavigateOverviewSection} />
+            )}
+
+            {activeSection === 'anime' && (
+              <AdminAnimeManager
+                token={effectiveToken}
+                role={effectiveUser.role}
+                seasons={adminSeasonOptions}
+                initialSeasonKey={animeFocusSeason}
+                initialFocusAnimeId={animeFocusId}
+                onDataChanged={handleAdminDataChanged}
+                onNotify={handleAnimeNotify}
+              />
+            )}
+
+            {activeSection === 'seasons' && (
+              <AdminSeasonsManager
+                token={effectiveToken}
+                role={effectiveUser.role}
+                activeSeasonKey={settings.activeSeason}
+                isCloudConnected={firebaseIsAdmin}
+                onSeasonChanged={handleAdminDataChanged}
+                onJumpToAnimeSeason={handleJumpToAnimeSeason}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'content' && (
+              <AdminContentManager
+                token={effectiveToken}
+                role={effectiveUser.role}
+                onContentSaved={handleAdminDataChanged}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'review' && (
+              <AdminReviewQuality
+                token={effectiveToken}
+                role={effectiveUser.role}
+                seasons={adminSeasonOptions}
+                activeSeasonKey={settings.activeSeason}
+                onJumpToAnime={jumpToAnimeEditor}
+                onDataUpdated={handleAdminDataChanged}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'notifications' && (
+              <AdminNotifications
+                token={effectiveToken}
+                onUnreadCountChange={setUnreadNotifications}
+                onNavigateTarget={navigateSection}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'users' && (
+              <AdminUsersRoles
+                token={effectiveToken}
+                role={effectiveUser.role}
+                currentUsername={effectiveUser.username}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'logs' && (
+              <AdminActivityLogs token={effectiveToken} onToast={showToast} />
+            )}
+
+            {activeSection === 'backup' && (
+              <AdminDataBackup
+                token={effectiveToken}
+                role={effectiveUser.role}
+                seasons={adminSeasonOptions}
+                activeSeasonKey={settings.activeSeason}
+                isCloudConnected={firebaseIsAdmin}
+                onDataRestored={handleAdminDataChanged}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'settings' && (
+              <AdminSettingsPanel
+                token={effectiveToken}
+                role={effectiveUser.role}
+                seasons={adminSeasonOptions}
+                onSettingsSaved={handleSettingsSaved}
+                onToast={showToast}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

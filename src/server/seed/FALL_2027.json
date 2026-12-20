@@ -1,0 +1,86 @@
+{
+  "seasonKey": "FALL_2027",
+  "fetchedAt": "2026-11-23T03:41:49.057Z",
+  "items": [
+    {
+      "id": 209939,
+      "title": {
+        "romaji": "Sousou no Frieren 3rd Season",
+        "english": null,
+        "native": "葬送のフリーレン 第3期"
+      },
+      "arabicTitle": null,
+      "arabicSynopsis": "الموسم الثالث من أنمي «فريرين: ما وراء نهاية الرحلة» (Sousou no Frieren).",
+      "description": "The third season of Sousou no Frieren.",
+      "format": "TV",
+      "category": "new_season",
+      "genres": [
+        "Adventure",
+        "Drama",
+        "Fantasy"
+      ],
+      "studios": [
+        "MADHOUSE"
+      ],
+      "startDate": {
+        "year": 2027,
+        "month": 10,
+        "day": null
+      },
+      "datePrecision": "month",
+      "weekday": "tba",
+      "episodes": null,
+      "episodesEstimated": true,
+      "season": "FALL",
+      "seasonYear": 2027,
+      "status": "NOT_YET_RELEASED",
+      "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx209939-g2Njkml1rheG.jpg",
+      "bannerImage": null,
+      "popularity": 49842,
+      "nextAiringAt": null,
+      "hidden": false,
+      "pinned": false,
+      "broadcastOverride": null
+    },
+    {
+      "id": 178031,
+      "title": {
+        "romaji": "Dungeon Meshi 2nd Season",
+        "english": "Delicious in Dungeon Season 2",
+        "native": "ダンジョン飯 第２期"
+      },
+      "arabicTitle": null,
+      "arabicSynopsis": "الموسم الثاني من أنمي المغامرات والطهي في الدهاليز «لذيذ في الزنزانة» (Delicious in Dungeon).",
+      "description": "The second season of Dungeon Meshi.",
+      "format": "ONA",
+      "category": "new_season",
+      "genres": [
+        "Adventure",
+        "Comedy",
+        "Fantasy"
+      ],
+      "studios": [
+        "TRIGGER"
+      ],
+      "startDate": {
+        "year": 2027,
+        "month": 10,
+        "day": null
+      },
+      "datePrecision": "month",
+      "weekday": "tba",
+      "episodes": null,
+      "episodesEstimated": true,
+      "season": "FALL",
+      "seasonYear": 2027,
+      "status": "NOT_YET_RELEASED",
+      "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx178031-XNWYP6Qf18bB.png",
+      "bannerImage": null,
+      "popularity": 48202,
+      "nextAiringAt": null,
+      "hidden": false,
+      "pinned": false,
+      "broadcastOverride": null
+    }
+  ]
+}

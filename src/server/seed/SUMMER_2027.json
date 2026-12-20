@@ -1,0 +1,199 @@
+{
+  "seasonKey": "SUMMER_2027",
+  "fetchedAt": "2026-11-23T03:41:48.918Z",
+  "items": [
+    {
+      "id": 217331,
+      "title": {
+        "romaji": "Tensei Shitara Slime Datta Ken 4th Season Part 3",
+        "english": null,
+        "native": "転生したらスライムだった件 第4期 第3クール"
+      },
+      "arabicTitle": null,
+      "arabicSynopsis": "الجزء الثالث (النصف الثالث) من الموسم الرابع لأنمي «في ذلك الوقت تجسدت كسلايم».",
+      "description": "Part 3 of Tensei Shitara Slime Datta Ken 4th Season.\n\nNote: Being the third cour of the season, it is labeled \"Part 3\".",
+      "format": "TV",
+      "category": "new_season",
+      "genres": [
+        "Action",
+        "Adventure",
+        "Comedy",
+        "Fantasy"
+      ],
+      "studios": [],
+      "startDate": {
+        "year": 2027,
+        "month": 7,
+        "day": null
+      },
+      "datePrecision": "month",
+      "weekday": "tba",
+      "episodes": null,
+      "episodesEstimated": true,
+      "season": "SUMMER",
+      "seasonYear": 2027,
+      "status": "NOT_YET_RELEASED",
+      "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx217331-iennFNPU2f7K.png",
+      "bannerImage": null,
+      "popularity": 19709,
+      "nextAiringAt": null,
+      "hidden": false,
+      "pinned": false,
+      "broadcastOverride": null
+    },
+    {
+      "id": 215855,
+      "title": {
+        "romaji": "ONE PIECE FILM: GOD VALLEY",
+        "english": null,
+        "native": "ONE PIECE FILM GOD VALLEY"
+      },
+      "arabicTitle": null,
+      "arabicSynopsis": null,
+      "description": null,
+      "format": "MOVIE",
+      "category": "movie",
+      "genres": [],
+      "studios": [],
+      "startDate": {
+        "year": 2027,
+        "month": null,
+        "day": null
+      },
+      "datePrecision": "year",
+      "weekday": "tba",
+      "episodes": 1,
+      "episodesEstimated": false,
+      "season": "SUMMER",
+      "seasonYear": 2027,
+      "status": "NOT_YET_RELEASED",
+      "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/b215855-z86bqRqVcr13.png",
+      "bannerImage": null,
+      "popularity": 7632,
+      "nextAiringAt": null,
+      "hidden": false,
+      "pinned": false,
+      "broadcastOverride": null
+    },
+    {
+      "id": 186057,
+      "title": {
+        "romaji": "Otome Game no Heroine de Saikyou Survival",
+        "english": null,
+        "native": "乙女ゲームのヒロインで最強サバイバル"
+      },
+      "arabicTitle": null,
+      "arabicSynopsis": "بعد أن أيتمها هجوم وحوش على قريتها، تهرب الطفلة «أليشيا» من الميتم وتلامس بلورة غريبة خلال اشتباك دموي، فتمنحها معرفة هائلة تكشف لها أنها مجرد بطلة في لعبة مواعدة! وبغضبها من هذا المصير المكتوب، تقرر الاعتماد على نفسها وقسوة عقلها لتشق طريقها نحو القوة والبقاء في عالم لا يرحم.",
+      "description": "Orphaned by a monster attack on her village, young Alicia spends three horrid years in an orphanage before finally running away. When she flees, however, Alicia has a violent encounter with an older woman hell-bent on killing her. During their tussle, she comes into contact with a strange crystal that bestows upon her a wealth of knowledge, transforming her from an innocent child into a cool and calculated planner. Now aware that she was meant to be the protagonist of an otome game and disgusted with her supposed fate, Alicia decides to take matters into her own hands and become strong—by any means necessary. Using her newfound knowledge, and with some help from a stranger she meets in the woods, she learns to survive by herself in a world far too harsh and unforgiving for a girl her age. Ready or not, she’s determined to carve her own path.\n\n(Source: J-Novel Club)",
+      "format": "TV",
+      "category": "new",
+      "genres": [
+        "Action",
+        "Adventure",
+        "Fantasy"
+      ],
+      "studios": [
+        "Seven",
+        "STUDIO CLUTCH"
+      ],
+      "startDate": {
+        "year": 2027,
+        "month": 7,
+        "day": null
+      },
+      "datePrecision": "month",
+      "weekday": "tba",
+      "episodes": null,
+      "episodesEstimated": true,
+      "season": "SUMMER",
+      "seasonYear": 2027,
+      "status": "NOT_YET_RELEASED",
+      "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx186057-ZgfJFfmaqBpt.jpg",
+      "bannerImage": null,
+      "popularity": 2259,
+      "nextAiringAt": null,
+      "hidden": false,
+      "pinned": false,
+      "broadcastOverride": null
+    },
+    {
+      "id": 218216,
+      "title": {
+        "romaji": "Nue no Onmyouji",
+        "english": null,
+        "native": "鵺の陰陽師"
+      },
+      "arabicTitle": null,
+      "arabicSynopsis": "يستطيع «ياجيما» رؤية الأرواح منذ طفولته. وفي مدرسته الجديدة يكتشف غرفة خفية لا يراها سواه، تسكنها روح تعشق ألعاب الفيديو! لتبدأ ملحمة طرد أرواح عصرية جديدة ومليئة بالحماس.",
+      "description": "Yajima has been able to see spirits since he was small. At his new school is a room that nobody else can see. And inside is a spirit who loves playing video games. A new modern exorcist saga now begins!\n\n(Source: Manga Plus)",
+      "format": "TV",
+      "category": "new",
+      "genres": [
+        "Action",
+        "Supernatural"
+      ],
+      "studios": [
+        "Studio Hibari"
+      ],
+      "startDate": {
+        "year": 2027,
+        "month": null,
+        "day": null
+      },
+      "datePrecision": "year",
+      "weekday": "tba",
+      "episodes": null,
+      "episodesEstimated": true,
+      "season": "SUMMER",
+      "seasonYear": 2027,
+      "status": "NOT_YET_RELEASED",
+      "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx218216-H2xJqVSDyHmE.png",
+      "bannerImage": null,
+      "popularity": 1762,
+      "nextAiringAt": null,
+      "hidden": false,
+      "pinned": false,
+      "broadcastOverride": null
+    },
+    {
+      "id": 219265,
+      "title": {
+        "romaji": "Shibatsuki Bukken",
+        "english": null,
+        "native": "シバつき物件"
+      },
+      "arabicTitle": null,
+      "arabicSynopsis": "شقة واسعة في مبنى جديد وبمطبخ مجهز مقابل 4800 ين فقط شهريًا؟! يكتشف طالب الثانوية «كوري موموسي» السبب الغريب وراء هذا السعر المغري: الغرفة تسكنها روح كلب شيبا إينو لطيف يُدعى «مو-تشان» عالقة بالمكان! ليحاول الطالب بشتى الطرق إقناعه بالتحرر في كوميديا خفيفة ودافئة.",
+      "description": "Spacious apartment in a new building, an expansive kitchen with an induction stove, a bathroom with a separated toilet, and even a washroom, all for just... 4800 yen a month?!\nBut there is a spooky reason Maison Shiba is so doggone affordable...\n\nThe room high schooler Kori Momose was offered came with a room mate:\nMu-chan, a Shiba Inu who happens to be an earthbound spirit.\nWith the ultimate goal of a comfortable lifestyle with no roommates, Kori tries all kinds of strategies to unbind Mu from room 101.\n\nGet ready for a heartwarming comedy at Maison Shiba,full of quirky neighbors, adorable Shiba inus, and plenty of fluffy, chaotic fun!\n\n(Source: SHIBA INU ROOMS Official Site)",
+      "format": "TV",
+      "category": "new",
+      "genres": [
+        "Comedy",
+        "Slice of Life",
+        "Supernatural"
+      ],
+      "studios": [
+        "TMS Entertainment"
+      ],
+      "startDate": {
+        "year": 2027,
+        "month": null,
+        "day": null
+      },
+      "datePrecision": "year",
+      "weekday": "tba",
+      "episodes": null,
+      "episodesEstimated": true,
+      "season": "SUMMER",
+      "seasonYear": 2027,
+      "status": "NOT_YET_RELEASED",
+      "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx219265-RozW4Qj1czR8.jpg",
+      "bannerImage": null,
+      "popularity": 493,
+      "nextAiringAt": null,
+      "hidden": false,
+      "pinned": false,
+      "broadcastOverride": null
+    }
+  ]
+}
