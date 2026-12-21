@@ -76,9 +76,14 @@ function isStaticApiUnavailableError(err: unknown): boolean {
 }
 
 export const FIREBASE_CLOUD_TOKEN = 'firebase-cloud-session';
+export const LOCAL_STUDIO_TOKEN = 'local-studio-session';
+
+export function isLocalStudioToken(token: string | null | undefined): boolean {
+  return token === LOCAL_STUDIO_TOKEN;
+}
 
 export function isCloudOnlyToken(token: string | null | undefined): boolean {
-  return !token || token === FIREBASE_CLOUD_TOKEN;
+  return !token || token === FIREBASE_CLOUD_TOKEN || token === LOCAL_STUDIO_TOKEN;
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -500,42 +505,79 @@ export async function fetchAdminAuthStatus(token: string | null): Promise<{
   needsSetup: boolean;
   authenticated: boolean;
   user?: AdminSessionUser | null;
+  backendAvailable: boolean;
 }> {
+  if (shouldBypassServerTranslate()) {
+    return { needsSetup: false, authenticated: false, user: null, backendAvailable: false };
+  }
   const headers: Record<string, string> = {};
   if (token && !isCloudOnlyToken(token)) {
     headers.Authorization = `Bearer ${token}`;
   }
   try {
-    return await requestJson('/api/admin/auth-status', { headers });
+    const data = await requestJson<{
+      needsSetup: boolean;
+      authenticated: boolean;
+      user?: AdminSessionUser | null;
+    }>('/api/admin/auth-status', { headers });
+    return { ...data, backendAvailable: true };
   } catch (err) {
     if (isStaticApiUnavailableError(err)) {
-      return { needsSetup: false, authenticated: false, user: null };
+      return { needsSetup: false, authenticated: false, user: null, backendAvailable: false };
     }
     throw err;
   }
 }
 
-export function claimAdminPasscode(
+export async function claimAdminPasscode(
   passcode: string,
   username?: string,
   displayName?: string
 ): Promise<{ token: string; user: AdminSessionUser }> {
-  return requestJson('/api/admin/claim', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ passcode, username, displayName }),
-  });
+  if (shouldBypassServerTranslate()) {
+    throw new Error(
+      'الدخول برمز المرور (Passcode) غير متاح على GitHub Pages لأنه يتطلب خادماً محلياً. استخدم تسجيل الدخول عبر Google (Firebase Cloud).'
+    );
+  }
+  try {
+    return await requestJson('/api/admin/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode, username, displayName }),
+    });
+  } catch (err) {
+    if (isStaticApiUnavailableError(err)) {
+      throw new Error(
+        'الدخول برمز المرور (Passcode) يتطلب خادم Express غير المتاح على الاستضافة الثابتة. استخدم تسجيل الدخول عبر Google (Firebase Cloud).'
+      );
+    }
+    throw err;
+  }
 }
 
-export function loginAdminPasscode(
+export async function loginAdminPasscode(
   passcode: string,
   username?: string
 ): Promise<{ token: string; user: AdminSessionUser }> {
-  return requestJson('/api/admin/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, passcode }),
-  });
+  if (shouldBypassServerTranslate()) {
+    throw new Error(
+      'الدخول برمز المرور (Passcode) غير متاح على GitHub Pages لأنه يتطلب خادماً محلياً. استخدم تسجيل الدخول عبر Google (Firebase Cloud).'
+    );
+  }
+  try {
+    return await requestJson('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, passcode }),
+    });
+  } catch (err) {
+    if (isStaticApiUnavailableError(err)) {
+      throw new Error(
+        'الدخول برمز المرور (Passcode) يتطلب خادم Express غير المتاح على الاستضافة الثابتة. استخدم تسجيل الدخول عبر Google (Firebase Cloud).'
+      );
+    }
+    throw err;
+  }
 }
 
 // =========================================================================
@@ -2014,7 +2056,11 @@ export async function translateAnimeMetadataWithGemini(
     bearerToken = token;
   }
 
-  const hasAuth = Boolean(bearerToken || isFirebaseAdminSignedIn());
+  const hasAuth = Boolean(
+    bearerToken ||
+      isFirebaseAdminSignedIn() ||
+      (isLocalStudioToken(token) && !payload.saveDirectly)
+  );
   if (!hasAuth) {
     throw new Error('غير مصرح. يرجى تسجيل الدخول بحساب الإدارة أولاً لاستخدام الترجمة الذكية.');
   }
