@@ -9,6 +9,7 @@ import {
   Copy,
   Crown,
   Download,
+  ExternalLink,
   FolderArchive,
   Gem,
   Globe,
@@ -17,20 +18,23 @@ import {
   Layers,
   ListChecks,
   ListOrdered,
+  Loader2,
   Maximize2,
   Megaphone,
   Minimize2,
+  Newspaper,
   Plus,
   RefreshCw,
   Scan,
   Search,
+  Share2,
   Sparkles,
   Swords,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { StudioPresetRecord } from '../../firebase/studioStore';
+import type { StudioPresetRecord, StudioQueueItemRecord } from '../../firebase/studioStore';
 import type {
   AnimeItem,
   AnimePostLayoutId,
@@ -383,11 +387,56 @@ export function AdminAnimePostStudio({
   const [annShowStudioChip, setAnnShowStudioChip] = useState(true);
   const annPosterInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Live Anime News RSS state
+  const [liveNewsItems, setLiveNewsItems] = useState<
+    Array<{
+      title: string;
+      summary: string;
+      link: string;
+      publishedAt: string;
+      category: string;
+      source: string;
+    }>
+  >([]);
+  const [liveNewsLoading, setLiveNewsLoading] = useState(false);
+  const [liveNewsLoaded, setLiveNewsLoaded] = useState(false);
+
   // Preview state
   const [rendering, setRendering] = useState(false);
   const [batchExporting, setBatchExporting] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const [sharing, setSharing] = useState(false);
+
+  const handleFetchLiveNews = useCallback(async () => {
+    setLiveNewsLoading(true);
+    try {
+      const resp = await fetch('./api/anime-news?limit=12');
+      if (!resp.ok) throw new Error(`تعذر جلب الأخبار (رمز ${resp.status}).`);
+      const data = (await resp.json()) as {
+        items?: Array<{
+          title: string;
+          summary: string;
+          link: string;
+          publishedAt: string;
+          category: string;
+          source: string;
+        }>;
+      };
+      const list = Array.isArray(data.items) ? data.items : [];
+      setLiveNewsItems(list);
+      setLiveNewsLoaded(true);
+      if (list.length === 0) {
+        onToast('error', 'لم تتوفر أخبار جديدة حالياً.');
+      } else {
+        onToast('success', `تم جلب ${list.length} خبراً مباشراً من Anime News Network.`);
+      }
+    } catch (err) {
+      onToast('error', (err as Error).message || 'تعذر جلب أخبار الأنمي المباشرة.');
+    } finally {
+      setLiveNewsLoading(false);
+    }
+  }, [onToast]);
 
   const autoDistributeTiers = useCallback((pool: AnimeItem[]) => {
     const scored = [...pool].sort((a, b) => {
@@ -974,6 +1023,42 @@ export function AdminAnimePostStudio({
     onToast('success', 'تم تنزيل صورة البوست بجودة عالية.');
   };
 
+  const handleShareNative = async () => {
+    if (!previewUrl) return;
+    setSharing(true);
+    const filename = `otakuflqma-${templateTab}-${aspect}.png`;
+    try {
+      const [header, base64] = previewUrl.split(',');
+      const mime = /data:([^;]+);/.exec(header || '')?.[1] || 'image/png';
+      const bin = atob(base64 || '');
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], filename, { type: mime });
+      const nav = navigator as Navigator & {
+        canShare?: (data: ShareData) => boolean;
+        share?: (data: ShareData) => Promise<void>;
+      };
+      if (nav.share && nav.canShare?.({ files: [file] })) {
+        await nav.share({
+          files: [file],
+          title: 'OtakuFlQma Studio',
+          text: captionText,
+        });
+        onToast('success', 'تم فتح قائمة المشاركة.');
+      } else {
+        triggerPngDownload(previewUrl, filename);
+        onToast('success', 'المشاركة المباشرة غير مدعومة هنا — تم تنزيل الصورة.');
+      }
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        triggerPngDownload(previewUrl, filename);
+        onToast('error', 'تعذرت المشاركة — تم تنزيل الصورة بدلاً منها.');
+      }
+    } finally {
+      setSharing(false);
+    }
+  };
+
   const handleBatchExportAllAspects = async () => {
     setBatchExporting(true);
     try {
@@ -1164,15 +1249,31 @@ export function AdminAnimePostStudio({
     const configSummary =
       templateTab === 'anime_announcement'
         ? {
+            version: 2,
             templateTab,
             announcementLayout: annLayout,
             urgencyMode: annUrgencyMode,
             hasCustomPoster: Boolean(annPosterUrl.trim()),
             posterUrl: safePosterUrl,
-            animeTitle: annAnimeTitle.trim().slice(0, 80),
+            animeTitle: annAnimeTitle.trim().slice(0, 120),
+            englishTitle: annEnglishTitle.trim().slice(0, 120),
+            badgeText: annBadge.trim().slice(0, 80),
+            headline: annHeadline.trim().slice(0, 220),
+            details: annDetails.trim().slice(0, 600),
+            releaseDate: annReleaseDate.trim().slice(0, 100),
+            studio: annStudio.trim().slice(0, 80),
+            format: annFormat.trim().slice(0, 60),
+            source: annSource.trim().slice(0, 120),
+            cta: annCta.trim().slice(0, 160),
+            dateLabel: annDateLabel.trim().slice(0, 80),
+            showAccentStrip: annShowAccentStrip,
+            showDateChip: annShowDateChip,
+            showStudioChip: annShowStudioChip,
             aspect,
             seasonMode,
             seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
+            style,
+            socialHandle,
             theme: style.theme,
             fontPreset: style.fontPreset,
           }
@@ -1182,6 +1283,8 @@ export function AdminAnimePostStudio({
             aspect,
             seasonMode,
             seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
+            style,
+            socialHandle,
             theme: style.theme,
             fontPreset: style.fontPreset,
             animeIds: picked.map((p) => p.id).slice(0, 16),
@@ -1204,6 +1307,18 @@ export function AdminAnimePostStudio({
     headlineOverride,
     annHeadline,
     annAnimeTitle,
+    annEnglishTitle,
+    annBadge,
+    annDetails,
+    annReleaseDate,
+    annStudio,
+    annFormat,
+    annSource,
+    annCta,
+    annDateLabel,
+    annShowAccentStrip,
+    annShowDateChip,
+    annShowStudioChip,
     annLayout,
     annUrgencyMode,
     annPosterUrl,
@@ -1226,9 +1341,65 @@ export function AdminAnimePostStudio({
     aspect,
     seasonMode,
     seasonKey,
-    style.theme,
-    style.fontPreset,
+    style,
+    socialHandle,
   ]);
+
+  const handleRestoreQueueItem = useCallback(
+    (item: StudioQueueItemRecord) => {
+      try {
+        const parsed = JSON.parse(item.configJson || '{}') as Record<string, any>;
+        if (parsed.aspect) setAspect(parsed.aspect as SocialAspectPreset);
+        if (parsed.style && typeof parsed.style === 'object') {
+          setStyle({ ...DEFAULT_STUDIO_STYLE, ...parsed.style });
+        }
+        if (typeof parsed.socialHandle === 'string') setSocialHandle(parsed.socialHandle);
+
+        if (parsed.templateTab === 'anime_announcement') {
+          setTemplateTab('anime_announcement');
+          if (parsed.announcementLayout) setAnnLayout(parsed.announcementLayout as AnnouncementLayoutStyle);
+          if (parsed.urgencyMode) setAnnUrgencyMode(parsed.urgencyMode as AnnouncementUrgencyMode);
+          if (typeof parsed.posterUrl === 'string') setAnnPosterUrl(parsed.posterUrl);
+          if (typeof parsed.animeTitle === 'string') setAnnAnimeTitle(parsed.animeTitle);
+          if (typeof parsed.englishTitle === 'string') setAnnEnglishTitle(parsed.englishTitle);
+          if (typeof parsed.badgeText === 'string') setAnnBadge(parsed.badgeText);
+          if (typeof parsed.headline === 'string') setAnnHeadline(parsed.headline);
+          if (typeof parsed.details === 'string') setAnnDetails(parsed.details);
+          if (typeof parsed.releaseDate === 'string') setAnnReleaseDate(parsed.releaseDate);
+          if (typeof parsed.studio === 'string') setAnnStudio(parsed.studio);
+          if (typeof parsed.format === 'string') setAnnFormat(parsed.format);
+          if (typeof parsed.source === 'string') setAnnSource(parsed.source);
+          if (typeof parsed.cta === 'string') setAnnCta(parsed.cta);
+          if (typeof parsed.dateLabel === 'string') setAnnDateLabel(parsed.dateLabel);
+          if (typeof parsed.showAccentStrip === 'boolean') setAnnShowAccentStrip(parsed.showAccentStrip);
+          if (typeof parsed.showDateChip === 'boolean') setAnnShowDateChip(parsed.showDateChip);
+          if (typeof parsed.showStudioChip === 'boolean') setAnnShowStudioChip(parsed.showStudioChip);
+          onToast('success', `تم فتح مسودة الخبر "${item.title}" للتعديل الكامل.`);
+          return;
+        }
+
+        if (parsed.templateTab) {
+          setTemplateTab(parsed.templateTab as StudioTemplateTab);
+        }
+        if (parsed.layoutId) setLayoutId(parsed.layoutId as AnimePostLayoutId);
+        if (Array.isArray(parsed.animeIds) && parsed.animeIds.length > 0) {
+          const ids = parsed.animeIds.map(Number).filter(Number.isFinite);
+          if (parsed.templateTab === 'spotlight') setSpotlightId(ids[0]);
+          else if (parsed.templateTab === 'versus' && ids.length >= 2) {
+            setVersusIdA(ids[0]);
+            setVersusIdB(ids[1]);
+          } else if (parsed.templateTab === 'carousel_top') setCarouselIds(ids);
+          else if (parsed.templateTab === 'hidden_gems') setGemsIds(ids);
+          else if (parsed.templateTab === 'three_point_summary') setTpsAnimeId(ids[0]);
+          else setSelectedListIds(ids);
+        }
+        onToast('success', `تم استرجاع المسودة "${item.title}".`);
+      } catch {
+        onToast('error', 'تعذر قراءة بيانات المسودة.');
+      }
+    },
+    [onToast]
+  );
 
   const activeListSelection = templateTab === 'carousel_top' ? carouselAnimes : listAnimes;
   const activeListIds = templateTab === 'carousel_top' ? carouselIds : selectedListIds;
@@ -2430,6 +2601,88 @@ export function AdminAnimePostStudio({
                 )}
               </div>
 
+              {/* Live Anime News RSS Picker */}
+              <div className="space-y-2.5 rounded-xl border border-[#D4AF37]/45 bg-[#D4AF37]/8 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#8A6510] dark:text-[#F2D27A]">
+                    <Newspaper className="h-4 w-4" />
+                    <span>أحدث أخبار الأنمي المباشرة (ANN RSS)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleFetchLiveNews()}
+                    disabled={liveNewsLoading}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#E60066] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
+                  >
+                    {liveNewsLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    <span>{liveNewsLoading ? 'جارٍ الجلب...' : liveNewsLoaded ? 'تحديث الأخبار' : 'جلب آخر الأخبار'}</span>
+                  </button>
+                </div>
+
+                {liveNewsItems.length > 0 && (
+                  <div className="max-h-56 space-y-2 overflow-y-auto pl-1">
+                    {liveNewsItems.map((news, idx) => (
+                      <div
+                        key={`${news.link}-${idx}`}
+                        className="rounded-lg border border-[#101318]/10 bg-white p-2.5 text-xs dark:border-white/10 dark:bg-[#181B22]"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                              {news.category && (
+                                <span className="rounded bg-[#E60066]/12 px-1.5 py-0.5 text-[9px] font-extrabold text-[#C80058] dark:text-[#FF8AB5]">
+                                  {news.category}
+                                </span>
+                              )}
+                              {news.publishedAt && (
+                                <span className="font-mono-nums text-[9px] text-[#646B7A] dark:text-[#BEBBB5]">
+                                  {news.publishedAt.slice(0, 10)}
+                                </span>
+                              )}
+                            </div>
+                            <p dir="ltr" className="text-left text-[11px] font-bold leading-snug text-[#101318] dark:text-white">
+                              {news.title}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAnnHeadline(news.title);
+                              setAnnDetails(news.summary || news.title);
+                              setAnnSource(`المصدر: ${news.source || 'Anime News Network'}`);
+                              setAnnDateLabel(news.publishedAt ? news.publishedAt.slice(0, 10) : 'اليوم');
+                              setAnnUrgencyMode('breaking');
+                              onToast('success', 'تمت تعبئة تفاصيل الخبر — يمكنك ترجمته أو إضافة بوستر الأنمي.');
+                            }}
+                            className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-2.5 text-[10px] font-extrabold text-[#8A6510] hover:bg-[#D4AF37]/25 dark:text-[#F2D27A]"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            <span>استخدام هذا الخبر</span>
+                          </button>
+                          {news.link && (
+                            <a
+                              href={news.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-[#4B5563] hover:text-[#E60066] dark:text-[#BEBBB5]"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              <span>الخبر الأصلي</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Optional Auto-Fill from Catalog */}
               {items.length > 0 && (
                 <div className="space-y-1.5">
@@ -2737,6 +2990,16 @@ export function AdminAnimePostStudio({
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() => void handleShareNative()}
+              disabled={!previewUrl || sharing}
+              className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#101318]/15 bg-white px-4 text-xs font-bold text-[#101318] hover:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white disabled:opacity-60"
+            >
+              <Share2 className="h-4 w-4 text-[#E60066]" />
+              <span>{sharing ? 'جارٍ التجهيز للمشاركة...' : 'مشاركة مباشرة (الصورة + النص)'}</span>
+            </button>
+
             {captionText && (
               <div className="rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-3 dark:border-white/10 dark:bg-[#101318]">
                 <div className="mb-1.5 flex items-center justify-between">
@@ -2771,6 +3034,7 @@ export function AdminAnimePostStudio({
             animeTitles={queueAnimeTitles}
             configJson={compactConfigJson}
             onApplyPreset={handleApplyPreset}
+            onRestoreQueueItem={handleRestoreQueueItem}
             onToast={onToast}
             onBatchExportAllAspects={handleBatchExportAllAspects}
             batchExporting={batchExporting}
@@ -2970,25 +3234,34 @@ export function AdminAnimePostStudio({
 
       {/* Mobile Sticky Bottom Export & Queue Bar */}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#101318]/12 bg-white/95 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)] backdrop-blur-md dark:border-white/12 dark:bg-[#181B22]/95 md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-2 gap-2">
+        <div className="mx-auto grid max-w-lg grid-cols-3 gap-2">
           <button
             type="button"
             onClick={handleDownloadCurrent}
             disabled={!previewUrl || rendering}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 py-2.5 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-2.5 py-2.5 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
           >
             <Download className="h-4 w-4 shrink-0" />
             <span className="truncate">
-              {templateTab === 'carousel_top' ? `حفظ (${clampedCarouselSlide + 1})` : 'حفظ الصورة'}
+              {templateTab === 'carousel_top' ? `(${clampedCarouselSlide + 1})` : 'حفظ'}
             </span>
           </button>
           <button
             type="button"
+            onClick={() => void handleShareNative()}
+            disabled={!previewUrl || sharing}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 bg-white px-2.5 py-2.5 text-xs font-bold text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
+          >
+            <Share2 className="h-4 w-4 shrink-0 text-[#E60066]" />
+            <span>مشاركة</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void quickEnqueueRef.current?.()}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-3 py-2.5 text-xs font-bold text-[#9A721E] dark:text-[#F2D27A] whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-2.5 py-2.5 text-xs font-bold text-[#9A721E] dark:text-[#F2D27A] whitespace-nowrap"
           >
             <CalendarClock className="h-4 w-4 shrink-0" />
-            <span>إضافة للطابور</span>
+            <span>للطابور</span>
           </button>
         </div>
       </div>

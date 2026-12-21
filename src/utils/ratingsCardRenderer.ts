@@ -31,17 +31,17 @@ export type RatingsCardLayout =
   | 'editorial_split'
   | 'comparison_bars';
 
-export type RatingsPlatformKey = 'anilist' | 'mal' | 'imdb';
+export type RatingsPlatformKey = 'anilist' | 'mal' | 'imdb' | 'crunchyroll' | 'rotten_tomatoes';
 
 export interface PlatformRatingEntry {
   enabled: boolean;
-  /** Score normalized out of 10 (e.g., 8.7). */
+  /** Score normalized out of 10 (e.g., 8.7). For Rotten Tomatoes, 0..100 or 0..10 both supported. */
   score: number | null;
   /** Optional vote count label (e.g., "145K تقييم"). */
   votesText?: string;
   /** Optional rank label (e.g., "#12"). */
   rankText?: string;
-  /** AniList only: render as percentage (e.g., "87%") instead of "8.7 / 10". */
+  /** AniList / Rotten Tomatoes: render as percentage (e.g., "87%") instead of "8.7 / 10". */
   displayAsPercent?: boolean;
 }
 
@@ -62,6 +62,8 @@ export interface RatingsCardConfig {
   anilist: PlatformRatingEntry;
   mal: PlatformRatingEntry;
   imdb: PlatformRatingEntry;
+  crunchyroll?: PlatformRatingEntry;
+  rottenTomatoes?: PlatformRatingEntry;
   showAverageCard: boolean;
   showProgressBars: boolean;
   showVerdictTag: boolean;
@@ -114,6 +116,24 @@ export const RATINGS_PLATFORM_META: Record<RatingsPlatformKey, RatingsPlatformMe
     badgeBg: '#F5C518',
     badgeTextColor: '#121212',
   },
+  crunchyroll: {
+    key: 'crunchyroll',
+    shortName: 'CR',
+    fullName: 'Crunchyroll',
+    color: '#F47521',
+    accentBg: 'rgba(244, 117, 33, 0.16)',
+    badgeBg: '#F47521',
+    badgeTextColor: '#FFFFFF',
+  },
+  rotten_tomatoes: {
+    key: 'rotten_tomatoes',
+    shortName: 'RT',
+    fullName: 'Rotten Tomatoes',
+    color: '#FA320A',
+    accentBg: 'rgba(250, 50, 10, 0.16)',
+    badgeBg: '#FA320A',
+    badgeTextColor: '#FFFFFF',
+  },
 };
 
 export interface ActivePlatformItem {
@@ -132,18 +152,25 @@ function clampScore(value: number | null | undefined): number | null {
 }
 
 export function getActivePlatforms(config: RatingsCardConfig): ActivePlatformItem[] {
-  const list: Array<{ key: RatingsPlatformKey; entry: PlatformRatingEntry }> = [
+  const list: Array<{ key: RatingsPlatformKey; entry: PlatformRatingEntry | undefined }> = [
     { key: 'anilist', entry: config.anilist },
     { key: 'mal', entry: config.mal },
     { key: 'imdb', entry: config.imdb },
+    { key: 'crunchyroll', entry: config.crunchyroll },
+    { key: 'rotten_tomatoes', entry: config.rottenTomatoes },
   ];
 
   return list
-    .filter(({ entry }) => entry.enabled)
+    .filter((x): x is { key: RatingsPlatformKey; entry: PlatformRatingEntry } =>
+      Boolean(x.entry && x.entry.enabled)
+    )
     .map(({ key, entry }) => {
       const meta = RATINGS_PLATFORM_META[key];
       const score = clampScore(entry.score);
-      const asPercent = key === 'anilist' && Boolean(entry.displayAsPercent);
+      const asPercent =
+        key === 'rotten_tomatoes'
+          ? entry.displayAsPercent !== false
+          : key === 'anilist' && Boolean(entry.displayAsPercent);
       return {
         meta,
         score,
@@ -153,7 +180,14 @@ export function getActivePlatforms(config: RatingsCardConfig): ActivePlatformIte
             : asPercent
               ? `${Math.round(score * 10)}%`
               : score.toFixed(1),
-        scaleLabel: score === null ? 'قيد التقييم' : asPercent ? 'نسبة الرضا' : 'من 10',
+        scaleLabel:
+          score === null
+            ? 'قيد التقييم'
+            : asPercent
+              ? key === 'rotten_tomatoes'
+                ? 'الطماطم'
+                : 'نسبة الرضا'
+              : 'من 10',
         votesText: (entry.votesText || '').trim(),
         rankText: (entry.rankText || '').trim(),
       };
@@ -1459,6 +1493,499 @@ export function buildRatingsCaption(config: RatingsCardConfig, socialHandle: str
 
   lines.push('');
   lines.push(`تابعنا للمزيد: ${socialHandle}`);
-  lines.push('#تقييمات_الأنمي #AniList #MyAnimeList #IMDb #OtakuFlQma');
+  const tags = ['#تقييمات_الأنمي', '#AniList', '#MyAnimeList', '#IMDb'];
+  if (config.crunchyroll?.enabled) tags.push('#Crunchyroll');
+  if (config.rottenTomatoes?.enabled) tags.push('#RottenTomatoes');
+  tags.push('#OtakuFlQma');
+  lines.push(tags.join(' '));
+  return lines.join('\n');
+}
+
+// =========================================================================
+// HEAD-TO-HEAD RATINGS COMPARISON (ANIME A vs ANIME B)
+// =========================================================================
+
+export interface VersusAnimeEntry {
+  title: string;
+  englishTitle?: string;
+  posterImageUrl: string | null;
+  studioName?: string;
+  yearLabel?: string;
+  anilist: number | null;
+  mal: number | null;
+  imdb: number | null;
+  crunchyroll?: number | null;
+  rottenTomatoes?: number | null;
+}
+
+export interface RatingsVersusConfig {
+  badgeText: string;
+  headline: string;
+  ctaText: string;
+  animeA: VersusAnimeEntry;
+  animeB: VersusAnimeEntry;
+  includeCrunchyroll?: boolean;
+  includeRottenTomatoes?: boolean;
+  aspect: SocialAspectPreset;
+  theme: StudioThemeId;
+  style: StudioStyleConfig;
+  brand: {
+    customLogoUrl?: string | null;
+    socialHandle?: string;
+    socialPlatforms?: string[];
+  };
+}
+
+function avgOfNumbers(vals: Array<number | null | undefined>): number | null {
+  const valid = vals
+    .map((v) => clampScore(v))
+    .filter((v): v is number => v !== null);
+  if (valid.length === 0) return null;
+  return Math.round((valid.reduce((a, b) => a + b, 0) / valid.length) * 100) / 100;
+}
+
+export async function renderRatingsVersusCanvas(
+  config: RatingsVersusConfig
+): Promise<{ blob: Blob; dataUrl: string }> {
+  await ensureStudioFontsLoaded();
+  const { canvas, ctx, width, height } = createStudioCanvas(config.aspect);
+  const isStory = config.aspect === 'story_9x16';
+  const isSquare = config.aspect === 'square_1x1';
+  const resolved = resolveStudioStyle(config.theme, config.style);
+  const palette = STUDIO_THEME_PALETTES[resolved.theme] ?? STUDIO_THEME_PALETTES.crimson;
+  const accentHex = resolved.accentHex || palette.accentHex;
+  const secondaryHex = palette.secondaryHex || '#F2D27A';
+  const displayFont = getDisplayFontForPreset(resolved.fontPreset);
+  const bodyFont = getBodyFontForPreset(resolved.fontPreset);
+  const cardRadius = Math.max(12, resolved.cardRadius);
+
+  const [imgA, imgB] = await Promise.all([
+    loadImageSmart(config.animeA.posterImageUrl),
+    loadImageSmart(config.animeB.posterImageUrl),
+  ]);
+
+  await paintStudioBackground(ctx, width, height, config.theme, {
+    useTextureImage: true,
+    style: config.style,
+  });
+
+  const padX = isSquare ? 42 : 50;
+  const contentW = width - padX * 2;
+  const rightX = width - padX;
+  const footerReserve = resolved.showFooter ? 88 : 42;
+
+  // Header row
+  const headerTop = isSquare ? 36 : 46;
+  const logoH = isSquare ? 54 : 66;
+  const badgeH = isSquare ? 36 : 40;
+  await drawRatingsBrandMark(ctx, rightX, headerTop, logoH, config.brand.customLogoUrl, resolved, 'right');
+  drawBadgePill(ctx, config.badgeText || 'مقارنة التقييمات وجهاً لوجه', padX, headerTop + (logoH - badgeH) / 2, 'left', {
+    bg: hexToRgba(accentHex, 0.28),
+    border: secondaryHex,
+    textColor: '#FFFFFF',
+    fontSize: isSquare ? 15 : 17,
+    height: badgeH,
+    maxWidth: 420,
+    fontFamily: displayFont,
+  });
+
+  // Headline
+  let cy = headerTop + logoH + (isSquare ? 16 : 24);
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${isStory ? 42 : isSquare ? 29 : 36}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  fillTextCenteredExact(ctx, truncateTextToWidth(ctx, config.headline || 'مواجهة التقييمات العالمية', contentW), width / 2, cy + 20, contentW);
+  cy += isSquare ? 48 : 58;
+
+  // Dual Posters Row (Anime A on right, Anime B on left, VS emblem center)
+  const posterH = isStory ? 430 : isSquare ? 260 : 340;
+  const vsGap = isSquare ? 56 : 70;
+  const posterW = Math.round((contentW - vsGap) / 2);
+  const rightPosterX = rightX - posterW;
+  const leftPosterX = padX;
+
+  const avgA = avgOfNumbers([
+    config.animeA.anilist,
+    config.animeA.mal,
+    config.animeA.imdb,
+    config.includeCrunchyroll ? config.animeA.crunchyroll : null,
+    config.includeRottenTomatoes ? config.animeA.rottenTomatoes : null,
+  ]);
+  const avgB = avgOfNumbers([
+    config.animeB.anilist,
+    config.animeB.mal,
+    config.animeB.imdb,
+    config.includeCrunchyroll ? config.animeB.crunchyroll : null,
+    config.includeRottenTomatoes ? config.animeB.rottenTomatoes : null,
+  ]);
+
+  const drawFighterPoster = (
+    x: number,
+    img: HTMLImageElement | null,
+    entry: VersusAnimeEntry,
+    isWinner: boolean,
+    colorHex: string
+  ) => {
+    ctx.save();
+    drawRoundedRect(ctx, x, cy, posterW, posterH, cardRadius);
+    ctx.clip();
+    if (img) drawImageCoverTop(ctx, img, x, cy, posterW, posterH, 0.14);
+    else drawPosterPlaceholder(ctx, x, cy, posterW, posterH, colorHex, secondaryHex, displayFont);
+    ctx.restore();
+
+    ctx.strokeStyle = isWinner ? '#F5C518' : hexToRgba(colorHex, 0.72);
+    ctx.lineWidth = isWinner ? 4 : 2.5;
+    drawRoundedRect(ctx, x, cy, posterW, posterH, cardRadius);
+    ctx.stroke();
+
+    if (isWinner) {
+      drawBadgePill(ctx, '👑 الأعلى', x + posterW / 2, cy + 12, 'center', {
+        bg: 'rgba(18, 16, 12, 0.92)',
+        border: '#F5C518',
+        textColor: '#F5C518',
+        fontSize: 15,
+        height: 32,
+        padX: 14,
+        fontFamily: displayFont,
+      });
+    }
+
+    // Bottom title below poster
+    ctx.font = `800 ${isSquare ? 18 : 22}px ${displayFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    fillTextCenteredExact(ctx, truncateTextToWidth(ctx, entry.title || 'أنمي', posterW), x + posterW / 2, cy + posterH + 28, posterW);
+    const meta = [entry.studioName, entry.yearLabel].filter(Boolean).join(' · ');
+    if (meta) {
+      ctx.font = `600 ${isSquare ? 13 : 15}px ${bodyFont}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
+      fillTextCenteredExact(ctx, truncateTextToWidth(ctx, meta, posterW), x + posterW / 2, cy + posterH + 54, posterW);
+    }
+  };
+
+  const aWins = avgA !== null && avgB !== null && avgA > avgB;
+  const bWins = avgA !== null && avgB !== null && avgB > avgA;
+  drawFighterPoster(rightPosterX, imgA, config.animeA, aWins, accentHex);
+  drawFighterPoster(leftPosterX, imgB, config.animeB, bWins, '#38BDF8');
+
+  // Center VS Medallion
+  const vsR = isSquare ? 30 : 38;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(width / 2, cy + posterH / 2, vsR, 0, Math.PI * 2);
+  ctx.fillStyle = '#12151E';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = secondaryHex;
+  ctx.stroke();
+  ctx.font = `900 ${isSquare ? 22 : 28}px ${STUDIO_MONO_FONT_FAMILY}`;
+  ctx.fillStyle = secondaryHex;
+  fillTextCenteredExact(ctx, 'VS', width / 2, cy + posterH / 2 + 2, vsR * 1.6);
+  ctx.restore();
+
+  cy += posterH + (isSquare ? 82 : 92);
+
+  // Platform Comparison Rows
+  const rows: Array<{
+    key: RatingsPlatformKey;
+    a: number | null;
+    b: number | null;
+    percent?: boolean;
+  }> = [
+    { key: 'anilist', a: clampScore(config.animeA.anilist), b: clampScore(config.animeB.anilist) },
+    { key: 'mal', a: clampScore(config.animeA.mal), b: clampScore(config.animeB.mal) },
+    { key: 'imdb', a: clampScore(config.animeA.imdb), b: clampScore(config.animeB.imdb) },
+  ];
+  if (config.includeCrunchyroll) {
+    rows.push({ key: 'crunchyroll', a: clampScore(config.animeA.crunchyroll), b: clampScore(config.animeB.crunchyroll) });
+  }
+  if (config.includeRottenTomatoes) {
+    rows.push({
+      key: 'rotten_tomatoes',
+      a: clampScore(config.animeA.rottenTomatoes),
+      b: clampScore(config.animeB.rottenTomatoes),
+      percent: true,
+    });
+  }
+
+  const bodyBottom = height - footerReserve - 16;
+  const rowsAvailH = bodyBottom - cy - (isSquare ? 120 : 146);
+  const rowGap = isSquare ? 10 : 14;
+  const rowH = Math.min(isStory ? 96 : isSquare ? 60 : 72, Math.max(48, Math.floor((rowsAvailH - rowGap * (rows.length - 1)) / rows.length)));
+
+  rows.forEach((r) => {
+    const meta = RATINGS_PLATFORM_META[r.key];
+    const fmt = (v: number | null) =>
+      v === null ? '—' : r.percent ? `${Math.round(v * 10)}%` : v.toFixed(1);
+    const winA = r.a !== null && r.b !== null && r.a > r.b;
+    const winB = r.a !== null && r.b !== null && r.b > r.a;
+
+    ctx.save();
+    drawRoundedRect(ctx, padX, cy, contentW, rowH, 12);
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(meta.color, 0.48);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Center platform badge
+    const tagH = Math.min(34, rowH - 16);
+    ctx.font = `900 ${Math.round(tagH * 0.5)}px ${STUDIO_MONO_FONT_FAMILY}`;
+    const tagW = Math.max(88, ctx.measureText(meta.shortName).width + 28);
+    drawPlatformBrandTag(ctx, meta, width / 2 - tagW / 2, cy + (rowH - tagH) / 2, tagH);
+
+    // Right side (Anime A score)
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${isSquare ? 24 : 30}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = winA ? '#F5C518' : '#FFFFFF';
+    fillTextCenteredExact(ctx, isolateLtr(fmt(r.a)), (width / 2 + tagW / 2 + rightX) / 2, cy + rowH / 2 + 1, 180);
+
+    // Left side (Anime B score)
+    ctx.fillStyle = winB ? '#F5C518' : '#FFFFFF';
+    fillTextCenteredExact(ctx, isolateLtr(fmt(r.b)), (padX + width / 2 - tagW / 2) / 2, cy + rowH / 2 + 1, 180);
+    ctx.restore();
+    cy += rowH + rowGap;
+  });
+
+  // Final Overall Average Comparison Strip
+  const avgH = isSquare ? 68 : 78;
+  cy += 6;
+  ctx.save();
+  drawRoundedRect(ctx, padX, cy, contentW, avgH, cardRadius);
+  const ag = ctx.createLinearGradient(padX, cy, rightX, cy);
+  ag.addColorStop(0, hexToRgba('#38BDF8', 0.22));
+  ag.addColorStop(0.5, 'rgba(16, 20, 29, 0.94)');
+  ag.addColorStop(1, hexToRgba(accentHex, 0.26));
+  ctx.fillStyle = ag;
+  ctx.fill();
+  ctx.strokeStyle = '#F5C518';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${isSquare ? 16 : 19}px ${displayFont}`;
+  ctx.fillStyle = '#F5C518';
+  fillTextCenteredExact(ctx, 'المتوسط الموحّد', width / 2, cy + avgH / 2 + 1, 220);
+
+  ctx.font = `900 ${isSquare ? 28 : 34}px ${STUDIO_MONO_FONT_FAMILY}`;
+  ctx.fillStyle = aWins ? '#F5C518' : '#FFFFFF';
+  fillTextCenteredExact(ctx, isolateLtr(avgA !== null ? avgA.toFixed(2) : '—'), padX + contentW * 0.78, cy + avgH / 2 + 1, 180);
+
+  ctx.fillStyle = bWins ? '#F5C518' : '#FFFFFF';
+  fillTextCenteredExact(ctx, isolateLtr(avgB !== null ? avgB.toFixed(2) : '—'), padX + contentW * 0.22, cy + avgH / 2 + 1, 180);
+  ctx.restore();
+
+  // Bottom CTA
+  if (config.ctaText) {
+    ctx.font = `800 ${isSquare ? 17 : 20}px ${displayFont}`;
+    ctx.fillStyle = secondaryHex;
+    fillTextCenteredExact(ctx, truncateTextToWidth(ctx, config.ctaText, contentW), width / 2, bodyBottom - 10, contentW);
+  }
+
+  drawRatingsFooter(ctx, width, height, config.brand.socialHandle, config.brand.socialPlatforms, accentHex, resolved.showFooter);
+  return canvasToPngResult(canvas);
+}
+
+export function buildRatingsVersusCaption(config: RatingsVersusConfig, socialHandle: string): string {
+  const avgA = avgOfNumbers([config.animeA.anilist, config.animeA.mal, config.animeA.imdb]);
+  const avgB = avgOfNumbers([config.animeB.anilist, config.animeB.mal, config.animeB.imdb]);
+  return [
+    `⚔️ مواجهة التقييمات: ${config.animeA.title} VS ${config.animeB.title}`,
+    '',
+    `• ${config.animeA.title}: AniList ${config.animeA.anilist?.toFixed(1) ?? '—'} | MAL ${config.animeA.mal?.toFixed(1) ?? '—'} | IMDb ${config.animeA.imdb?.toFixed(1) ?? '—'} (المتوسط: ${avgA?.toFixed(2) ?? '—'})`,
+    `• ${config.animeB.title}: AniList ${config.animeB.anilist?.toFixed(1) ?? '—'} | MAL ${config.animeB.mal?.toFixed(1) ?? '—'} | IMDb ${config.animeB.imdb?.toFixed(1) ?? '—'} (المتوسط: ${avgB?.toFixed(2) ?? '—'})`,
+    '',
+    config.ctaText || 'أيهما تتفق مع تقييمه أكثر؟ شاركنا برأيك!',
+    '',
+    `تابعنا: ${socialHandle}`,
+    '#تقييمات_الأنمي #مقارنة_أنمي #AniList #MyAnimeList #IMDb #OtakuFlQma',
+  ].join('\n');
+}
+
+// =========================================================================
+// AUTO TOP-5 HIGHEST-RATED ANIME CAROUSEL (Cover + 5 Ranked Score Slides)
+// =========================================================================
+
+export interface Top5RatingsItemInput {
+  title: string;
+  englishTitle?: string;
+  posterImageUrl: string | null;
+  bannerImageUrl?: string | null;
+  studioName?: string;
+  yearLabel?: string;
+  formatLabel?: string;
+  episodesLabel?: string;
+  anilistScore: number | null;
+  malScore: number | null;
+  imdbScore?: number | null;
+  malVotesText?: string;
+  malRankText?: string;
+}
+
+export interface Top5RatingsCarouselConfig {
+  seasonTitle: string;
+  subtitle?: string;
+  items: Top5RatingsItemInput[];
+  countdownOrder?: boolean;
+  aspect: SocialAspectPreset;
+  theme: StudioThemeId;
+  style: StudioStyleConfig;
+  brand: {
+    customLogoUrl?: string | null;
+    socialHandle?: string;
+    socialPlatforms?: string[];
+  };
+}
+
+export async function renderTop5RatingsCarouselSlide(
+  config: Top5RatingsCarouselConfig,
+  slideIndex: number
+): Promise<{ blob: Blob; dataUrl: string }> {
+  await ensureStudioFontsLoaded();
+  const top = config.items.slice(0, 5);
+  const ordered = config.countdownOrder ? [...top].reverse() : top;
+
+  // Slide 0 = Cover Slide
+  if (slideIndex === 0) {
+    const { canvas, ctx, width, height } = createStudioCanvas(config.aspect);
+    const isStory = config.aspect === 'story_9x16';
+    const isSquare = config.aspect === 'square_1x1';
+    const resolved = resolveStudioStyle(config.theme, config.style);
+    const palette = STUDIO_THEME_PALETTES[resolved.theme] ?? STUDIO_THEME_PALETTES.crimson;
+    const accentHex = resolved.accentHex || palette.accentHex;
+    const secondaryHex = palette.secondaryHex || '#F2D27A';
+    const displayFont = getDisplayFontForPreset(resolved.fontPreset);
+    const bodyFont = getBodyFontForPreset(resolved.fontPreset);
+
+    await paintStudioBackground(ctx, width, height, config.theme, {
+      useTextureImage: true,
+      style: config.style,
+    });
+
+    const padX = isSquare ? 48 : 56;
+    const rightX = width - padX;
+    const contentW = width - padX * 2;
+    const logoH = isSquare ? 56 : 70;
+    await drawRatingsBrandMark(ctx, rightX, isSquare ? 40 : 52, logoH, config.brand.customLogoUrl, resolved, 'right');
+
+    drawBadgePill(ctx, 'كاروسيل التقييمات · TOP 5', padX, (isSquare ? 40 : 52) + (logoH - 40) / 2, 'left', {
+      bg: hexToRgba(accentHex, 0.3),
+      border: '#F5C518',
+      textColor: '#F5C518',
+      fontSize: 16,
+      height: 40,
+      fontFamily: displayFont,
+    });
+
+    // Collage of 5 posters neatly fanned/lined in middle
+    const posters = await Promise.all(top.map((t) => loadImageSmart(t.posterImageUrl)));
+    const stripY = isStory ? 340 : isSquare ? 190 : 250;
+    const cardW = Math.round((contentW - 4 * 12) / 5);
+    const cardH = Math.round(cardW * 1.48);
+
+    posters.forEach((img, idx) => {
+      const x = padX + idx * (cardW + 12);
+      const yOffset = idx === 2 ? -24 : idx === 1 || idx === 3 ? -10 : 8;
+      ctx.save();
+      drawRoundedRect(ctx, x, stripY + yOffset, cardW, cardH, 12);
+      ctx.clip();
+      if (img) drawImageCoverTop(ctx, img, x, stripY + yOffset, cardW, cardH, 0.14);
+      else drawPosterPlaceholder(ctx, x, stripY + yOffset, cardW, cardH, accentHex, secondaryHex, displayFont);
+      ctx.restore();
+      ctx.strokeStyle = idx === 2 ? '#F5C518' : hexToRgba(secondaryHex, 0.55);
+      ctx.lineWidth = idx === 2 ? 3 : 2;
+      drawRoundedRect(ctx, x, stripY + yOffset, cardW, cardH, 12);
+      ctx.stroke();
+    });
+
+    let ty = stripY + cardH + (isStory ? 96 : isSquare ? 56 : 74);
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${isStory ? 60 : isSquare ? 42 : 52}px ${displayFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    for (const l of measureLines(ctx, config.seasonTitle || 'أعلى 5 أنميات تقييماً في الموسم', ctx.font, contentW, 2)) {
+      fillTextCenteredExact(ctx, l, width / 2, ty + 34, contentW);
+      ty += isStory ? 78 : isSquare ? 56 : 68;
+    }
+
+    ctx.font = `600 ${isSquare ? 19 : 23}px ${bodyFont}`;
+    ctx.fillStyle = '#D4D2CD';
+    fillTextCenteredExact(
+      ctx,
+      truncateTextToWidth(ctx, config.subtitle || 'مرتبة حسب متوسط تقييمات AniList وMyAnimeList وIMDb', contentW),
+      width / 2,
+      ty + 22,
+      contentW
+    );
+
+    drawBadgePill(ctx, 'اسحب لليسار لاستعراض القائمة ⟵', width / 2, height - (resolved.showFooter ? 176 : 112), 'center', {
+      bg: accentHex,
+      border: '#FFFFFF',
+      textColor: '#FFFFFF',
+      fontSize: isSquare ? 18 : 22,
+      height: isSquare ? 46 : 54,
+      padX: 30,
+      maxWidth: contentW,
+      fontFamily: displayFont,
+    });
+
+    drawRatingsFooter(ctx, width, height, config.brand.socialHandle, config.brand.socialPlatforms, accentHex, resolved.showFooter);
+    return canvasToPngResult(canvas);
+  }
+
+  // Slide 1..5 = Individual Ranked Score Cards reusing scoreboard renderer!
+  const idx = Math.max(0, Math.min(ordered.length - 1, slideIndex - 1));
+  const entry = ordered[idx];
+  const rankNum = config.countdownOrder ? top.length - idx : idx + 1;
+
+  return renderRatingsCardCanvas({
+    layout: 'scoreboard',
+    animeTitle: entry.title,
+    englishTitle: entry.englishTitle,
+    posterImageUrl: entry.posterImageUrl,
+    bannerImageUrl: entry.bannerImageUrl,
+    badgeText: `المركز #${rankNum} من ${top.length} · ${config.seasonTitle}`,
+    formatLabel: entry.formatLabel,
+    yearLabel: entry.yearLabel,
+    studioName: entry.studioName,
+    episodesLabel: entry.episodesLabel,
+    ctaText: rankNum === 1 ? '👑 صاحب المركز الأول في تقييمات الموسم!' : `اسحب لمتابعة المركز #${Math.max(1, config.countdownOrder ? rankNum - 1 : rankNum + 1)}`,
+    sourceNote: 'المصادر: AniList · MyAnimeList · IMDb',
+    anilist: {
+      enabled: true,
+      score: entry.anilistScore,
+      displayAsPercent: true,
+    },
+    mal: {
+      enabled: true,
+      score: entry.malScore,
+      rankText: entry.malRankText,
+      votesText: entry.malVotesText,
+    },
+    imdb: {
+      enabled: Boolean(entry.imdbScore && entry.imdbScore > 0),
+      score: entry.imdbScore ?? null,
+    },
+    showAverageCard: true,
+    showProgressBars: true,
+    showVerdictTag: true,
+    aspect: config.aspect,
+    theme: config.theme,
+    style: config.style,
+    brand: config.brand,
+  });
+}
+
+export function buildTop5RatingsCaption(config: Top5RatingsCarouselConfig, socialHandle: string): string {
+  const lines = [
+    `🏆 ${config.seasonTitle || 'أعلى 5 أنميات تقييماً في الموسم'}`,
+    '',
+    ...config.items.slice(0, 5).map((item, idx) => {
+      const avg = avgOfNumbers([item.anilistScore, item.malScore, item.imdbScore]);
+      return `${idx + 1}. ${item.title} — المتوسط: ${avg !== null ? avg.toFixed(2) : '—'}/10`;
+    }),
+    '',
+    'اسحب الشرائح لمشاهدة تقييم كل أنمي بالتفصيل!',
+    `تابعنا: ${socialHandle}`,
+    '#تقييمات_الأنمي #توب_5 #AniList #MyAnimeList #IMDb #OtakuFlQma',
+  ];
   return lines.join('\n');
 }

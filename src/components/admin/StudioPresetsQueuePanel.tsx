@@ -37,6 +37,7 @@ interface StudioPresetsQueuePanelProps {
   animeTitles: string[];
   configJson: string;
   onApplyPreset: (preset: StudioPresetRecord) => void;
+  onRestoreQueueItem?: (item: StudioQueueItemRecord) => void;
   onToast: (type: 'success' | 'error', text: string) => void;
   onBatchExportAllAspects?: () => void | Promise<void>;
   batchExporting?: boolean;
@@ -71,6 +72,7 @@ export function StudioPresetsQueuePanel({
   animeTitles,
   configJson,
   onApplyPreset,
+  onRestoreQueueItem,
   onToast,
   onBatchExportAllAspects,
   batchExporting = false,
@@ -430,6 +432,19 @@ export function StudioPresetsQueuePanel({
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
+                            {onRestoreQueueItem && item.configJson && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onRestoreQueueItem(item);
+                                  setDrawerOpen(false);
+                                }}
+                                title="إعادة فتح هذه المسودة وتعديلها"
+                                className="rounded-md border border-[#E60066]/45 bg-[#E60066]/10 px-2 py-0.5 text-[10px] font-bold text-[#C80058] hover:bg-[#E60066]/20 dark:text-[#FF8AB5] whitespace-nowrap"
+                              >
+                                فتح وتعديل
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => void handleAdvanceStatus(item)}

@@ -611,6 +611,248 @@ async function startServer() {
   });
 
   // =========================================================================
+  // Live External Data Endpoints (IMDb Rating Lookup + Anime News RSS)
+  // =========================================================================
+
+  interface CachedValue<T> {
+    data: T;
+    expiresAt: number;
+  }
+
+  const imdbRatingCache = new Map<string, CachedValue<Record<string, unknown>>>();
+  let animeNewsCache: CachedValue<Array<Record<string, string>>> | null = null;
+
+  function decodeHtmlEntities(input: string): string {
+    return input
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_m, n) => {
+        const code = Number(n);
+        return Number.isFinite(code) ? String.fromCharCode(code) : '';
+      })
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function formatVotesCompactAr(count: number | null): string {
+    if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) return '';
+    if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M تقييم`;
+    if (count >= 1_000) return `${Math.round(count / 1_000)}K تقييم`;
+    return `${count} تقييم`;
+  }
+
+  app.get('/api/imdb-rating', async (req, res) => {
+    const rawTitle = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+    const rawYear = typeof req.query.year === 'string' ? req.query.year.trim() : '';
+    const targetYear = /^\d{4}$/.test(rawYear) ? Number(rawYear) : null;
+
+    if (!rawTitle || rawTitle.length < 2) {
+      res.status(400).json({ found: false, error: 'Missing title query parameter' });
+      return;
+    }
+
+    const cacheKey = `${rawTitle.toLowerCase()}::${targetYear ?? ''}`;
+    const cached = imdbRatingCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json(cached.data);
+      return;
+    }
+
+    try {
+      const safeSlug = encodeURIComponent(rawTitle.slice(0, 80));
+      const suggestRes = await fetch(`https://v3.sg.media-imdb.com/suggestion/x/${safeSlug}.json`, {
+        headers: { 'User-Agent': 'OtakuFlQmaStudio/1.0' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!suggestRes.ok) {
+        res.json({ found: false, error: 'IMDb suggestion lookup unavailable' });
+        return;
+      }
+
+      const suggestJson = (await suggestRes.json()) as {
+        d?: Array<{
+          id?: string;
+          l?: string;
+          y?: number;
+          q?: string;
+          qid?: string;
+          i?: { imageUrl?: string };
+        }>;
+      };
+      const candidates = (suggestJson.d || []).filter(
+        (c) => typeof c.id === 'string' && /^tt\d{5,}$/.test(c.id)
+      );
+
+      if (candidates.length === 0) {
+        const miss = { found: false };
+        imdbRatingCache.set(cacheKey, { data: miss, expiresAt: Date.now() + 60 * 60 * 1000 });
+        res.json(miss);
+        return;
+      }
+
+      // Score candidates preferring exact/close year and TV/Movie types
+      const scored = candidates
+        .map((c) => {
+          let score = 0;
+          const qid = (c.qid || '').toLowerCase();
+          if (qid.includes('tv') || qid.includes('series')) score += 4;
+          else if (qid.includes('movie') || qid.includes('feature')) score += 3;
+          if (targetYear && c.y === targetYear) score += 6;
+          else if (targetYear && c.y && Math.abs(c.y - targetYear) <= 1) score += 3;
+          if ((c.l || '').toLowerCase() === rawTitle.toLowerCase()) score += 5;
+          else if ((c.l || '').toLowerCase().includes(rawTitle.toLowerCase())) score += 2;
+          return { c, score };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      const best = scored[0].c;
+      const imdbId = best.id!;
+      const isMovie = (best.qid || '').toLowerCase().includes('movie');
+      const primaryType = isMovie ? 'movie' : 'series';
+      const fallbackType = isMovie ? 'series' : 'movie';
+
+      let rating: number | null = null;
+      let votesCount: number | null = null;
+
+      // Primary: Cinemeta public JSON metadata
+      for (const kind of [primaryType, fallbackType]) {
+        try {
+          const metaRes = await fetch(`https://v3-cinemeta.strem.io/meta/${kind}/${imdbId}.json`, {
+            headers: { 'User-Agent': 'OtakuFlQmaStudio/1.0' },
+            signal: AbortSignal.timeout(7000),
+          });
+          if (!metaRes.ok) continue;
+          const metaJson = (await metaRes.json()) as {
+            meta?: { imdbRating?: string | number; awards?: string };
+          };
+          const rawR = Number(metaJson.meta?.imdbRating);
+          if (Number.isFinite(rawR) && rawR > 0 && rawR <= 10) {
+            rating = Math.round(rawR * 10) / 10;
+            break;
+          }
+        } catch {
+          // continue to fallback
+        }
+      }
+
+      // Secondary: IMDb JSON-LD aggregateRating for exact rating & vote count
+      try {
+        const pageRes = await fetch(`https://www.imdb.com/title/${imdbId}/`, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; OtakuFlQmaStudio/1.0)',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+          signal: AbortSignal.timeout(7500),
+        });
+        if (pageRes.ok) {
+          const html = await pageRes.text();
+          const ldMatch = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/i);
+          if (ldMatch) {
+            const ld = JSON.parse(ldMatch[1]) as {
+              aggregateRating?: { ratingValue?: number | string; ratingCount?: number | string };
+            };
+            const rVal = Number(ld.aggregateRating?.ratingValue);
+            const rCount = Number(ld.aggregateRating?.ratingCount);
+            if (Number.isFinite(rVal) && rVal > 0 && rVal <= 10) {
+              rating = Math.round(rVal * 10) / 10;
+            }
+            if (Number.isFinite(rCount) && rCount > 0) {
+              votesCount = Math.round(rCount);
+            }
+          }
+        }
+      } catch {
+        // graceful fallback with Cinemeta rating only
+      }
+
+      const payload = {
+        found: true,
+        imdbId,
+        title: best.l || rawTitle,
+        year: best.y || null,
+        type: best.q || primaryType,
+        rating,
+        votesCount,
+        votesFormatted: formatVotesCompactAr(votesCount),
+        imdbUrl: `https://www.imdb.com/title/${imdbId}/`,
+      };
+      imdbRatingCache.set(cacheKey, {
+        data: payload,
+        expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+      });
+      res.json(payload);
+    } catch {
+      res.status(502).json({ found: false, error: 'Failed to reach IMDb metadata' });
+    }
+  });
+
+  app.get('/api/anime-news', async (req, res) => {
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit) ? Math.max(3, Math.min(25, Math.round(rawLimit))) : 15;
+
+    if (animeNewsCache && animeNewsCache.expiresAt > Date.now()) {
+      res.json({ items: animeNewsCache.data.slice(0, limit), cached: true });
+      return;
+    }
+
+    try {
+      const rssRes = await fetch('https://www.animenewsnetwork.com/all/rss.xml?ann-edition=w', {
+        headers: {
+          'User-Agent': 'OtakuFlQmaStudio/1.0',
+          Accept: 'application/rss+xml, application/xml, text/xml',
+        },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (!rssRes.ok) {
+        res.status(502).json({ items: [], error: 'News feed unavailable' });
+        return;
+      }
+
+      const xml = await rssRes.text();
+      const itemBlocks = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
+      const parsed: Array<Record<string, string>> = [];
+
+      for (const block of itemBlocks) {
+        const titleM = block.match(/<title>([\s\S]*?)<\/title>/i);
+        const linkM = block.match(/<link>([\s\S]*?)<\/link>/i);
+        const descM = block.match(/<description>([\s\S]*?)<\/description>/i);
+        const pubM = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
+        const catM = block.match(/<category>([\s\S]*?)<\/category>/i);
+
+        const title = decodeHtmlEntities(titleM?.[1] || '');
+        const link = decodeHtmlEntities(linkM?.[1] || '');
+        const summary = decodeHtmlEntities(descM?.[1] || '').slice(0, 260);
+        const publishedAt = decodeHtmlEntities(pubM?.[1] || '');
+        const category = decodeHtmlEntities(catM?.[1] || 'Anime');
+
+        if (!title || !link.startsWith('https://')) continue;
+        parsed.push({
+          title,
+          summary,
+          link,
+          publishedAt,
+          category,
+          source: 'Anime News Network',
+        });
+        if (parsed.length >= 25) break;
+      }
+
+      animeNewsCache = {
+        data: parsed,
+        expiresAt: Date.now() + 20 * 60 * 1000,
+      };
+      res.json({ items: parsed.slice(0, limit), cached: false });
+    } catch {
+      res.status(502).json({ items: [], error: 'Failed to load anime news feed' });
+    }
+  });
+
+  // =========================================================================
   // Admin Auth Endpoints
   // =========================================================================
 
