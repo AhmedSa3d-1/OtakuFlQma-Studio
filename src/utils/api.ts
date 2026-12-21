@@ -54,6 +54,10 @@ import { getDisplayTitle } from './animeFilter';
 import { deriveWeekday, parseSeasonKey, sortSeasonOptions } from './season';
 import { fetchSeasonFromAniListDirect } from './anilistClient';
 import { detectWeekdayMismatches, formatWeekdayMismatchMessage } from './scheduleAudit';
+import {
+  shouldBypassServerTranslate,
+  translateAnimeMetadataFree,
+} from './freeTranslate';
 
 export class StaticBackendUnavailableError extends Error {
   constructor(message = 'خدمة التصويت الفوري غير متاحة على الاستضافة الثابتة، وتم حفظ قائمتك محليًا.') {
@@ -1994,6 +1998,10 @@ export async function translateAnimeMetadataWithGemini(
     throw new Error('لا توجد بيانات مصدرية (اسم أو نبذة) للترجمة.');
   }
 
+  const target =
+    payload.target ||
+    (cleanTitle && cleanDescription ? 'both' : cleanDescription ? 'synopsis' : 'title');
+
   let bearerToken: string | null = null;
   if (auth.currentUser && isFirebaseAdminSignedIn()) {
     try {
@@ -2006,8 +2014,56 @@ export async function translateAnimeMetadataWithGemini(
     bearerToken = token;
   }
 
-  if (!bearerToken) {
+  const hasAuth = Boolean(bearerToken || isFirebaseAdminSignedIn());
+  if (!hasAuth) {
     throw new Error('غير مصرح. يرجى تسجيل الدخول بحساب الإدارة أولاً لاستخدام الترجمة الذكية.');
+  }
+
+  const syncSavedResultToFirestore = async (
+    result: TranslateMetadataResponse,
+    usedFallback: boolean
+  ): Promise<TranslateMetadataResponse> => {
+    if (payload.saveDirectly && payload.animeId && payload.seasonKey && isFirebaseAdminSignedIn()) {
+      const updatePatch: { arabicTitle?: string; arabicSynopsis?: string } = {};
+      if (result.arabicTitle) updatePatch.arabicTitle = result.arabicTitle;
+      if (result.arabicSynopsis) updatePatch.arabicSynopsis = result.arabicSynopsis;
+      if (Object.keys(updatePatch).length > 0) {
+        try {
+          await updateAdminAnime(
+            usedFallback ? FIREBASE_CLOUD_TOKEN : (token ?? FIREBASE_CLOUD_TOKEN),
+            payload.seasonKey,
+            payload.animeId,
+            updatePatch
+          );
+          if (usedFallback) {
+            return { ...result, saved: true };
+          }
+        } catch (fsErr) {
+          console.warn('[translate] Firestore sync warning:', fsErr);
+          if (usedFallback) {
+            throw new Error('تمت الترجمة ولكن تعذر حفظها في قاعدة البيانات السحابية. يرجى المحاولة مجدداً.');
+          }
+        }
+      }
+    }
+    return result;
+  };
+
+  const runFreeFallback = async (): Promise<TranslateMetadataResponse> => {
+    const freeRes = await translateAnimeMetadataFree(
+      {
+        title: cleanTitle || null,
+        description: cleanDescription || null,
+        target,
+      },
+      options
+    );
+    return syncSavedResultToFirestore(freeRes, true);
+  };
+
+  // GitHub Pages and static hosts have no Express /api backend — go straight to free browser translation.
+  if (shouldBypassServerTranslate() || !bearerToken) {
+    return runFreeFallback();
   }
 
   let res: Response;
@@ -2027,9 +2083,7 @@ export async function translateAnimeMetadataWithGemini(
         nativeTitle: payload.nativeTitle ?? null,
         description: cleanDescription,
         genres: payload.genres ?? [],
-        target:
-          payload.target ||
-          (cleanTitle && cleanDescription ? 'both' : cleanDescription ? 'synopsis' : 'title'),
+        target,
         model: payload.model || 'gemini-3.5-flash-lite',
         saveDirectly: payload.saveDirectly,
       }),
@@ -2041,12 +2095,19 @@ export async function translateAnimeMetadataWithGemini(
     if (err instanceof Error && err.name === 'AbortError') {
       throw err;
     }
-    throw new Error('تعذر الاتصال بالخادم لإتمام الترجمة. تحقق من اتصالك بالشبكة وحاول مرة أخرى.');
+    return runFreeFallback();
   }
 
   const contentType = res.headers.get('content-type') || '';
-  if (!contentType.includes('application/json')) {
-    throw new Error('تعذر قراءة استجابة خدمة الترجمة من الخادم. يرجى المحاولة مرة أخرى.');
+  if (
+    !contentType.includes('application/json') ||
+    res.status === 404 ||
+    res.status === 405 ||
+    res.status === 502 ||
+    res.status === 503 ||
+    res.status === 504
+  ) {
+    return runFreeFallback();
   }
 
   const data = (await res.json()) as {
@@ -2074,18 +2135,7 @@ export async function translateAnimeMetadataWithGemini(
     saved: Boolean(data.saved),
   };
 
-  if (payload.saveDirectly && payload.animeId && payload.seasonKey && isFirebaseAdminSignedIn()) {
-    try {
-      await updateAdminAnime(token ?? '', payload.seasonKey, payload.animeId, {
-        arabicTitle: result.arabicTitle,
-        arabicSynopsis: result.arabicSynopsis,
-      });
-    } catch (fsErr) {
-      console.warn('[translate] Firestore sync warning:', fsErr);
-    }
-  }
-
-  return result;
+  return syncSavedResultToFirestore(result, false);
 }
 
 export async function translateAnimeSynopsisWithGemini(
