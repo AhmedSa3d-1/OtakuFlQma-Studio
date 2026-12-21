@@ -22,6 +22,7 @@ import {
   Search,
   Settings as SettingsIcon,
   Shield,
+  Star,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -52,6 +53,7 @@ import { AdminDataBackup } from './admin/AdminDataBackup';
 import { AdminNotifications } from './admin/AdminNotifications';
 import { AdminOverview } from './admin/AdminOverview';
 import { AdminPuzzleGameStudio } from './admin/AdminPuzzleGameStudio';
+import { AdminRatingsStudio } from './admin/AdminRatingsStudio';
 import { AdminReviewQuality } from './admin/AdminReviewQuality';
 import { AdminSeasonsManager } from './admin/AdminSeasonsManager';
 import { AdminSettingsPanel } from './admin/AdminSettingsPanel';
@@ -77,6 +79,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'post_studio', label: 'صانع بوستات الأنمي', icon: ImageIcon, group: 'studio' },
   { id: 'puzzle_studio', label: 'صانع الألغاز والألعاب', icon: Puzzle, group: 'studio' },
+  { id: 'ratings_studio', label: 'صانع صور التقييمات', icon: Star, group: 'studio' },
   { id: 'overview', label: 'النظرة العامة', icon: LayoutDashboard, group: 'core' },
   { id: 'anime', label: 'إدارة الأنميات', icon: Film, group: 'core' },
   { id: 'seasons', label: 'المواسم والجدول', icon: CalendarRange, group: 'core' },
@@ -987,6 +990,16 @@ export function AdminDashboardView({
 
             {activeSection === 'puzzle_studio' && (
               <AdminPuzzleGameStudio
+                seasons={adminSeasonOptions}
+                activeSeasonKey={settings.activeSeason}
+                customLogoUrl={settings.customLogoUrl}
+                token={effectiveToken}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'ratings_studio' && (
+              <AdminRatingsStudio
                 seasons={adminSeasonOptions}
                 activeSeasonKey={settings.activeSeason}
                 customLogoUrl={settings.customLogoUrl}

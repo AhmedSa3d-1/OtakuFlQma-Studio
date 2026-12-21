@@ -18,6 +18,7 @@ import {
   ListChecks,
   ListOrdered,
   Maximize2,
+  Megaphone,
   Minimize2,
   Plus,
   RefreshCw,
@@ -26,12 +27,15 @@ import {
   Sparkles,
   Swords,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioPresetRecord } from '../../firebase/studioStore';
 import type {
   AnimeItem,
   AnimePostLayoutId,
+  AnnouncementLayoutStyle,
+  AnnouncementUrgencyMode,
   ExtendedAnimePostKind,
   WeekdayKey,
 } from '../../types/anime';
@@ -80,11 +84,16 @@ interface AdminAnimePostStudioProps {
 type StudioTemplateTab = AnimePostTemplateKind | 'day_schedule' | ExtendedAnimePostKind;
 
 function isExtendedPostTab(tab: StudioTemplateTab): tab is ExtendedAnimePostKind {
-  return tab === 'hidden_gems' || tab === 'three_point_summary';
+  return (
+    tab === 'hidden_gems' ||
+    tab === 'three_point_summary' ||
+    tab === 'anime_announcement'
+  );
 }
 
 const TEMPLATE_TABS: Array<{ id: StudioTemplateTab; label: string; Icon: typeof Sparkles }> = [
   { id: 'spotlight', label: 'أنمي مميز / خبر', Icon: Sparkles },
+  { id: 'anime_announcement', label: 'خبر / إعلان عاجل', Icon: Megaphone },
   { id: 'hidden_gems', label: 'جواهر مخفية', Icon: Gem },
   { id: 'three_point_summary', label: 'ملخص 3 نقاط', Icon: ListChecks },
   { id: 'ranked_list', label: 'قائمة مرقمة', Icon: ListOrdered },
@@ -143,6 +152,72 @@ const COMPARISON_PRESET_OPTIONS: ReadonlyArray<{
   { id: 'season_vs_season', label: 'موسم 1 ضد 2' },
   { id: 'before_after', label: 'قبل / بعد' },
 ];
+
+const ANNOUNCEMENT_LAYOUT_OPTIONS: ReadonlyArray<{
+  id: AnnouncementLayoutStyle;
+  label: string;
+  subtitle: string;
+}> = [
+  { id: 'news_flash', label: 'نشرة عاجلة', subtitle: 'بوستر مؤطر + تفاصيل' },
+  { id: 'poster_hero', label: 'بوستر دعائي كامل', subtitle: 'خلفية كاملة + عنوان ضخم' },
+  { id: 'split_alert', label: 'انقسام إخباري', subtitle: 'بوستر + لوحة معلومات' },
+];
+
+const ANNOUNCEMENT_BADGE_PRESETS_BREAKING = [
+  'خبر عاجل',
+  'إعلان رسمي الآن',
+  'عاجل · بوستر دعائي',
+  'تم التأكيد رسمياً',
+];
+
+const ANNOUNCEMENT_BADGE_PRESETS_NEW = [
+  'إعلان أنمي جديد',
+  'بوستر تشويقي جديد',
+  'الكشف الرسمي',
+  'قريباً · أنمي جديد',
+];
+
+const ANNOUNCEMENT_FORMAT_PRESETS = [
+  'TV أنمي',
+  'فيلم سينمائي',
+  'موسم جديد',
+  'ONA / بث مباشر',
+  'OVA / حلقة خاصة',
+];
+
+async function compressAnnouncementPosterFile(file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('تعذر قراءة ملف الصورة.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('ملف الصورة غير صالح أو تالف.'));
+    el.src = dataUrl;
+  });
+
+  const maxDim = 1280;
+  const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+  const targetW = Math.max(1, Math.round(img.width * scale));
+  const targetH = Math.max(1, Math.round(img.height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return dataUrl;
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  let encoded = canvas.toDataURL('image/jpeg', 0.86);
+  if (encoded.length > 1_200_000) {
+    encoded = canvas.toDataURL('image/jpeg', 0.72);
+  }
+  return encoded;
+}
 
 function triggerPngDownload(dataUrl: string, filename: string): void {
   const a = document.createElement('a');
@@ -284,6 +359,29 @@ export function AdminAnimePostStudio({
   ]);
   const [tpsVerdict, setTpsVerdict] = useState('الخلاصة: يستحق المشاهدة وبقوة ⭐');
   const [tpsShowMeta, setTpsShowMeta] = useState(true);
+
+  // Breaking / New Anime Announcement state
+  const [annUrgencyMode, setAnnUrgencyMode] = useState<AnnouncementUrgencyMode>('breaking');
+  const [annLayout, setAnnLayout] = useState<AnnouncementLayoutStyle>('news_flash');
+  const [annBadge, setAnnBadge] = useState('خبر عاجل');
+  const [annHeadline, setAnnHeadline] = useState('رسمياً: الإعلان عن أنمي جديد مع بوستر دعائي!');
+  const [annAnimeTitle, setAnnAnimeTitle] = useState('');
+  const [annEnglishTitle, setAnnEnglishTitle] = useState('');
+  const [annPosterUrl, setAnnPosterUrl] = useState('');
+  const [annPosterUploading, setAnnPosterUploading] = useState(false);
+  const [annReleaseDate, setAnnReleaseDate] = useState('قريباً · يُعلن لاحقاً');
+  const [annStudio, setAnnStudio] = useState('');
+  const [annFormat, setAnnFormat] = useState('TV أنمي');
+  const [annDetails, setAnnDetails] = useState(
+    'تم الكشف رسمياً عن البوستر الدعائي الأول وموعد العرض المبدئي للعمل الجديد المنتظر.'
+  );
+  const [annSource, setAnnSource] = useState('المصدر: الحساب الرسمي للعمل');
+  const [annCta, setAnnCta] = useState('ما رأيك بالبوستر الأول؟ هل أنت متحمس للعرض؟');
+  const [annDateLabel, setAnnDateLabel] = useState('');
+  const [annShowAccentStrip, setAnnShowAccentStrip] = useState(true);
+  const [annShowDateChip, setAnnShowDateChip] = useState(true);
+  const [annShowStudioChip, setAnnShowStudioChip] = useState(true);
+  const annPosterInputRef = useRef<HTMLInputElement | null>(null);
 
   // Preview state
   const [rendering, setRendering] = useState(false);
@@ -678,6 +776,35 @@ export function AdminAnimePostStudio({
         };
       }
 
+      if (templateTab === 'anime_announcement') {
+        return {
+          kind: 'anime_announcement',
+          animeTitle: annAnimeTitle.trim() || 'أنمي جديد مُعلن عنه',
+          englishTitle: annEnglishTitle.trim() || undefined,
+          posterImageUrl: annPosterUrl.trim() || null,
+          urgencyMode: annUrgencyMode,
+          badgeText: annBadge.trim() || (annUrgencyMode === 'breaking' ? 'خبر عاجل' : 'إعلان أنمي جديد'),
+          headline: annHeadline.trim() || 'رسمياً: الإعلان عن أنمي جديد!',
+          subDetails: annDetails.trim(),
+          releaseDateText: annReleaseDate.trim(),
+          studioName: annStudio.trim(),
+          formatLabel: annFormat.trim(),
+          sourceNote: annSource.trim(),
+          ctaText: annCta.trim(),
+          announcementLayout: annLayout,
+          showAccentStrip: annShowAccentStrip,
+          showDateChip: annShowDateChip,
+          showStudioChip: annShowStudioChip,
+          dateLabelText: annDateLabel.trim() || undefined,
+          seasonLabelAr: activeSeasonLabelAr,
+          seasonLabelEn: activeSeasonLabelEn,
+          aspect: targetAspect,
+          theme: style.theme,
+          style,
+          brand,
+        };
+      }
+
       return null;
     },
     [
@@ -700,6 +827,23 @@ export function AdminAnimePostStudio({
       tpsPoints,
       tpsVerdict,
       tpsShowMeta,
+      annAnimeTitle,
+      annEnglishTitle,
+      annPosterUrl,
+      annUrgencyMode,
+      annBadge,
+      annHeadline,
+      annDetails,
+      annReleaseDate,
+      annStudio,
+      annFormat,
+      annSource,
+      annCta,
+      annLayout,
+      annShowAccentStrip,
+      annShowDateChip,
+      annShowStudioChip,
+      annDateLabel,
     ]
   );
 
@@ -786,12 +930,12 @@ export function AdminAnimePostStudio({
   }, [aspect, renderForAspect, onToast]);
 
   useEffect(() => {
-    if (loadingSeason || items.length === 0) return;
+    if (templateTab !== 'anime_announcement' && (loadingSeason || items.length === 0)) return;
     const t = window.setTimeout(() => {
       void handleGenerate();
     }, 220);
     return () => window.clearTimeout(t);
-  }, [loadingSeason, items.length, handleGenerate]);
+  }, [templateTab, loadingSeason, items.length, handleGenerate]);
 
   const captionText = useMemo(() => {
     if (isExtendedPostTab(templateTab)) {
@@ -818,7 +962,12 @@ export function AdminAnimePostStudio({
 
   const handleDownloadCurrent = () => {
     if (!previewUrl) return;
-    const layoutSuffix = activeLayoutId !== 'classic' ? `-${activeLayoutId}` : '';
+    const layoutSuffix =
+      templateTab === 'anime_announcement'
+        ? `-${annLayout}`
+        : activeLayoutId !== 'classic'
+          ? `-${activeLayoutId}`
+          : '';
     const suffix =
       templateTab === 'carousel_top' ? `-slide-${clampedCarouselSlide + 1}` : '';
     triggerPngDownload(previewUrl, `otakuflqma-${templateTab}${layoutSuffix}${suffix}-${aspect}.png`);
@@ -829,7 +978,12 @@ export function AdminAnimePostStudio({
     setBatchExporting(true);
     try {
       const entries: ZipEntryInput[] = [];
-      const layoutSuffix = activeLayoutId !== 'classic' ? `-${activeLayoutId}` : '';
+      const layoutSuffix =
+        templateTab === 'anime_announcement'
+          ? `-${annLayout}`
+          : activeLayoutId !== 'classic'
+            ? `-${activeLayoutId}`
+            : '';
       const presets: SocialAspectPreset[] = ['portrait_4x5', 'story_9x16', 'square_1x1'];
       for (const p of presets) {
         const res = await renderForAspect(p);
@@ -973,6 +1127,8 @@ export function AdminAnimePostStudio({
     if (templateTab === 'spotlight' && spotlightAnime) {
       title = headlineOverride || getDisplayTitle(spotlightAnime).primary;
       picked = [spotlightAnime];
+    } else if (templateTab === 'anime_announcement') {
+      title = annHeadline.trim() || annAnimeTitle.trim() || 'خبر أنمي جديد';
     } else if (templateTab === 'hidden_gems') {
       title = gemsTitle;
       picked = gemsAnimes;
@@ -1000,20 +1156,45 @@ export function AdminAnimePostStudio({
       picked = listAnimes;
     }
 
-    const configSummary = {
-      templateTab,
-      layoutId: activeLayoutId,
-      aspect,
-      seasonMode,
-      seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
-      theme: style.theme,
-      fontPreset: style.fontPreset,
-      animeIds: picked.map((p) => p.id).slice(0, 16),
-    };
+    const safePosterUrl =
+      annPosterUrl.trim() && !annPosterUrl.trim().startsWith('data:') && annPosterUrl.trim().length <= 400
+        ? annPosterUrl.trim()
+        : undefined;
+
+    const configSummary =
+      templateTab === 'anime_announcement'
+        ? {
+            templateTab,
+            announcementLayout: annLayout,
+            urgencyMode: annUrgencyMode,
+            hasCustomPoster: Boolean(annPosterUrl.trim()),
+            posterUrl: safePosterUrl,
+            animeTitle: annAnimeTitle.trim().slice(0, 80),
+            aspect,
+            seasonMode,
+            seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
+            theme: style.theme,
+            fontPreset: style.fontPreset,
+          }
+        : {
+            templateTab,
+            layoutId: activeLayoutId,
+            aspect,
+            seasonMode,
+            seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
+            theme: style.theme,
+            fontPreset: style.fontPreset,
+            animeIds: picked.map((p) => p.id).slice(0, 16),
+          };
 
     return {
       suggestedQueueTitle: title,
-      queueAnimeTitles: picked.slice(0, 10).map((a) => getDisplayTitle(a).primary),
+      queueAnimeTitles:
+        templateTab === 'anime_announcement'
+          ? annAnimeTitle.trim()
+            ? [annAnimeTitle.trim().slice(0, 80)]
+            : []
+          : picked.slice(0, 10).map((a) => getDisplayTitle(a).primary),
       compactConfigJson: JSON.stringify(configSummary),
     };
   }, [
@@ -1021,6 +1202,11 @@ export function AdminAnimePostStudio({
     activeLayoutId,
     spotlightAnime,
     headlineOverride,
+    annHeadline,
+    annAnimeTitle,
+    annLayout,
+    annUrgencyMode,
+    annPosterUrl,
     gemsTitle,
     gemsAnimes,
     tpsAnime,
@@ -2085,6 +2271,434 @@ export function AdminAnimePostStudio({
             </div>
           )}
 
+          {/* Breaking / New Anime Announcement Controls */}
+          {templateTab === 'anime_announcement' && (
+            <div className="space-y-4">
+              {/* Urgency Mode Switcher */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-[#101318] dark:text-white">
+                  نوع المنشور الإخباري
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnnUrgencyMode('breaking');
+                      if (
+                        !annBadge.trim() ||
+                        ANNOUNCEMENT_BADGE_PRESETS_NEW.includes(annBadge.trim())
+                      ) {
+                        setAnnBadge('خبر عاجل');
+                      }
+                    }}
+                    className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-extrabold transition-colors ${
+                      annUrgencyMode === 'breaking'
+                        ? 'border-red-500 bg-red-600/15 text-red-700 dark:border-red-400 dark:text-red-300'
+                        : 'border-[#101318]/12 bg-[#F6F7F9] text-[#434956] hover:border-red-400/60 dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]'
+                    }`}
+                  >
+                    🚨 خبر عاجل (Breaking)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnnUrgencyMode('new');
+                      if (
+                        !annBadge.trim() ||
+                        ANNOUNCEMENT_BADGE_PRESETS_BREAKING.includes(annBadge.trim())
+                      ) {
+                        setAnnBadge('إعلان أنمي جديد');
+                      }
+                    }}
+                    className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-extrabold transition-colors ${
+                      annUrgencyMode === 'new'
+                        ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#9A721E] dark:text-[#F2D27A]'
+                        : 'border-[#101318]/12 bg-[#F6F7F9] text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]'
+                    }`}
+                  >
+                    ✨ خبر جديد / إعلان رسمي
+                  </button>
+                </div>
+              </div>
+
+              {/* Announcement Layout Style */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-[#101318] dark:text-white">
+                  تخطيط تصميم الخبر
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {ANNOUNCEMENT_LAYOUT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setAnnLayout(opt.id)}
+                      className={`min-h-[44px] rounded-xl border px-2.5 py-2 text-right transition-colors ${
+                        annLayout === opt.id
+                          ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
+                          : 'border-[#101318]/12 bg-[#F6F7F9] text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]'
+                      }`}
+                    >
+                      <div className="text-[11px] font-extrabold">{opt.label}</div>
+                      <div className="mt-0.5 text-[10px] opacity-75">{opt.subtitle}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Promotional Poster Upload / URL */}
+              <div className="space-y-2.5 rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-3 dark:border-white/10 dark:bg-[#101318]">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-[#101318] dark:text-white">
+                    البوستر الدعائي الرسمي (Key Visual)
+                  </label>
+                  {annPosterUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setAnnPosterUrl('')}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-red-600 hover:bg-red-500/10 dark:text-red-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>إزالة</span>
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  ref={annPosterInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    if (!file.type.startsWith('image/')) {
+                      onToast('error', 'الرجاء اختيار ملف صورة صالح.');
+                      return;
+                    }
+                    setAnnPosterUploading(true);
+                    try {
+                      const compressed = await compressAnnouncementPosterFile(file);
+                      setAnnPosterUrl(compressed);
+                      onToast('success', 'تم تحميل البوستر الدعائي بنجاح.');
+                    } catch (err) {
+                      onToast('error', (err as Error).message || 'تعذر تحميل البوستر.');
+                    } finally {
+                      setAnnPosterUploading(false);
+                    }
+                  }}
+                />
+
+                <div className="flex items-center gap-2.5">
+                  <div className="h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-[#101318]/15 bg-[#E5E7EB] dark:border-white/15 dark:bg-[#181B22] flex items-center justify-center">
+                    {annPosterUrl ? (
+                      <img
+                        src={annPosterUrl}
+                        alt="معاينة البوستر الدعائي"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="h-5 w-5 text-[#9CA3AF]" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => annPosterInputRef.current?.click()}
+                      disabled={annPosterUploading}
+                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-dashed border-[#E60066]/60 bg-[#E60066]/8 px-3 py-2 text-xs font-bold text-[#C80058] hover:bg-[#E60066]/14 disabled:opacity-60 dark:text-[#FF8AB5]"
+                    >
+                      <Upload className="h-4 w-4 shrink-0" />
+                      <span>
+                        {annPosterUploading ? 'جارٍ ضغط وتحميل البوستر...' : 'رفع بوستر من الجهاز'}
+                      </span>
+                    </button>
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={annPosterUrl.startsWith('data:') ? '' : annPosterUrl}
+                      onChange={(e) => setAnnPosterUrl(e.target.value)}
+                      placeholder="أو الصق رابط البوستر المباشر https://..."
+                      className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-[11px] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                    />
+                  </div>
+                </div>
+                {annPosterUrl.startsWith('data:') && (
+                  <p className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                    تم إرفاق صورة محلية مباشرة في المعاينة والتصدير (لا تُرفع لقاعدة البيانات).
+                  </p>
+                )}
+              </div>
+
+              {/* Optional Auto-Fill from Catalog */}
+              {items.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold text-[#646B7A] dark:text-[#BEBBB5]">
+                    تعبئة سريعة اختيارية من أنمي بالموسم الحالي
+                  </label>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const pickedId = Number(e.target.value);
+                      const picked = itemMap.get(pickedId);
+                      if (!picked) return;
+                      const titles = getDisplayTitle(picked);
+                      setAnnAnimeTitle(titles.primary);
+                      setAnnEnglishTitle(
+                        picked.title.english || picked.title.romaji || ''
+                      );
+                      setAnnPosterUrl(picked.coverImage || '');
+                      setAnnStudio(picked.studios[0] || '');
+                      setAnnFormat(picked.format ? `${picked.format} أنمي` : 'TV أنمي');
+                      const yearText = picked.startDate.year || picked.seasonYear;
+                      setAnnReleaseDate(
+                        picked.broadcastOverride ||
+                          (picked.startDate.year && picked.startDate.month
+                            ? `${picked.startDate.year}/${picked.startDate.month}${picked.startDate.day ? `/${picked.startDate.day}` : ''}`
+                            : yearText
+                              ? `${yearText}`
+                              : 'قريباً · يُعلن لاحقاً')
+                      );
+                      setAnnHeadline(`رسمياً: تفاصيل جديدة حول أنمي ${titles.primary}!`);
+                      onToast('success', `تمت تعبئة بيانات "${titles.primary}".`);
+                    }}
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  >
+                    <option value="">— اختر أنمي لتعبئة البيانات تلقائياً (اختياري) —</option>
+                    {items.slice(0, 80).map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {formatItemOptionLabel(a)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Badge Text & Presets */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#101318] dark:text-white">
+                  شارة الخبر العلوية
+                </label>
+                <input
+                  type="text"
+                  value={annBadge}
+                  onChange={(e) => setAnnBadge(e.target.value)}
+                  placeholder="خبر عاجل / إعلان أنمي جديد"
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {(annUrgencyMode === 'breaking'
+                    ? ANNOUNCEMENT_BADGE_PRESETS_BREAKING
+                    : ANNOUNCEMENT_BADGE_PRESETS_NEW
+                  ).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setAnnBadge(preset)}
+                      className={`rounded-md border px-2 py-1 text-[10px] font-bold transition-colors ${
+                        annBadge === preset
+                          ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
+                          : 'border-[#101318]/12 bg-white text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Headline */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-[#101318] dark:text-white">
+                  عنوان الخبر الرئيسي
+                </label>
+                <input
+                  type="text"
+                  value={annHeadline}
+                  onChange={(e) => setAnnHeadline(e.target.value)}
+                  placeholder="مثال: رسمياً: الإعلان عن الموسم الثالث مع بوستر جديد!"
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+              </div>
+
+              {/* Anime Title AR & EN */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
+                    اسم الأنمي
+                  </label>
+                  <input
+                    type="text"
+                    value={annAnimeTitle}
+                    onChange={(e) => setAnnAnimeTitle(e.target.value)}
+                    placeholder="اكتب اسم الأنمي..."
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
+                    الاسم الإنجليزي / الياباني (اختياري)
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={annEnglishTitle}
+                    onChange={(e) => setAnnEnglishTitle(e.target.value)}
+                    placeholder="Official English Title"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Release Date & Studio */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
+                    موعد العرض المتوقع
+                  </label>
+                  <input
+                    type="text"
+                    value={annReleaseDate}
+                    onChange={(e) => setAnnReleaseDate(e.target.value)}
+                    placeholder="مثال: خريف 2026 / أكتوبر القادم"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
+                    الاستوديو (اختياري)
+                  </label>
+                  <input
+                    type="text"
+                    value={annStudio}
+                    onChange={(e) => setAnnStudio(e.target.value)}
+                    placeholder="مثال: MAPPA / ufotable"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Format & Date Label */}
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
+                      نوع العمل (Format)
+                    </label>
+                    <input
+                      type="text"
+                      value={annFormat}
+                      onChange={(e) => setAnnFormat(e.target.value)}
+                      placeholder="TV أنمي / فيلم"
+                      className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
+                      تاريخ الخبر على الشريط (اختياري)
+                    </label>
+                    <input
+                      type="text"
+                      value={annDateLabel}
+                      onChange={(e) => setAnnDateLabel(e.target.value)}
+                      placeholder="مثال: اليوم · عاجل"
+                      className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ANNOUNCEMENT_FORMAT_PRESETS.map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setAnnFormat(fmt)}
+                      className={`rounded-md border px-2 py-1 text-[10px] font-bold ${
+                        annFormat === fmt
+                          ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
+                          : 'border-[#101318]/12 bg-white text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]'
+                      }`}
+                    >
+                      {fmt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Details */}
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-[#101318] dark:text-white">
+                  تفاصيل الإعلان (ملخص قصير)
+                </label>
+                <textarea
+                  rows={3}
+                  value={annDetails}
+                  onChange={(e) => setAnnDetails(e.target.value)}
+                  placeholder="أهم تفاصيل الإعلان: طاقم العمل، تاريخ العرض، العرض التشويقي..."
+                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs leading-relaxed dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+              </div>
+
+              {/* Source & CTA */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
+                    المصدر
+                  </label>
+                  <input
+                    type="text"
+                    value={annSource}
+                    onChange={(e) => setAnnSource(e.target.value)}
+                    placeholder="المصدر: الحساب الرسمي"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
+                    سؤال التفاعل (CTA)
+                  </label>
+                  <input
+                    type="text"
+                    value={annCta}
+                    onChange={(e) => setAnnCta(e.target.value)}
+                    placeholder="هل أنت متحمس للعمل؟"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Display Toggles */}
+              <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1 text-xs font-semibold text-[#101318] dark:text-[#D4D2CD]">
+                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={annShowAccentStrip}
+                    onChange={(e) => setAnnShowAccentStrip(e.target.checked)}
+                    className="h-4 w-4 accent-[#E60066]"
+                  />
+                  <span>شريط العاجل العلوي</span>
+                </label>
+                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={annShowDateChip}
+                    onChange={(e) => setAnnShowDateChip(e.target.checked)}
+                    className="h-4 w-4 accent-[#E60066]"
+                  />
+                  <span>إظهار موعد العرض</span>
+                </label>
+                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={annShowStudioChip}
+                    onChange={(e) => setAnnShowStudioChip(e.target.checked)}
+                    className="h-4 w-4 accent-[#E60066]"
+                  />
+                  <span>إظهار الاستوديو</span>
+                </label>
+              </div>
+            </div>
+          )}
+
               </div>
             }
             exportSlot={
@@ -2109,7 +2723,7 @@ export function AdminAnimePostStudio({
               <button
                 type="button"
                 onClick={handleExportZipBundle}
-                disabled={batchExporting || items.length === 0}
+                disabled={batchExporting || (items.length === 0 && templateTab !== 'anime_announcement')}
                 className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/55 bg-[#D4AF37]/12 px-4 py-2.5 text-xs font-bold text-[#9A721E] hover:bg-[#D4AF37]/20 dark:text-[#F2D27A] disabled:opacity-60 whitespace-nowrap"
               >
                 <FolderArchive className="h-4 w-4 shrink-0" />
@@ -2266,7 +2880,7 @@ export function AdminAnimePostStudio({
             </div>
           )}
 
-          {loadingSeason ? (
+          {loadingSeason && templateTab !== 'anime_announcement' ? (
             <div className="flex h-[320px] sm:h-[520px] w-full max-w-[440px] animate-pulse items-center justify-center rounded-2xl bg-white/60 dark:bg-white/[0.04]">
               <span className="text-xs font-semibold text-[#646B7A]">
                 {seasonMode === 'all' ? 'جارٍ تجميع أنميات كل المواسم...' : 'جارٍ تحميل بيانات الموسم...'}

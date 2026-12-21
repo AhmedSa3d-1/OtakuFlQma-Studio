@@ -1,4 +1,11 @@
-import type { AnimeItem, AnimePostLayoutId, ExtendedAnimePostKind, WeekdayKey } from '../types/anime';
+import type {
+  AnimeItem,
+  AnimePostLayoutId,
+  AnnouncementLayoutStyle,
+  AnnouncementUrgencyMode,
+  ExtendedAnimePostKind,
+  WeekdayKey,
+} from '../types/anime';
 import { getDisplayTitle } from './animeFilter';
 import {
   canvasToPngResult,
@@ -48,7 +55,12 @@ import {
   WEEKDAY_LABELS_AR,
 } from './season';
 
-export type { AnimePostLayoutId, ExtendedAnimePostKind } from '../types/anime';
+export type {
+  AnimePostLayoutId,
+  AnnouncementLayoutStyle,
+  AnnouncementUrgencyMode,
+  ExtendedAnimePostKind,
+} from '../types/anime';
 
 export type ComparisonModePreset = 'anime_vs_anime' | 'season_vs_season' | 'before_after';
 
@@ -3224,7 +3236,31 @@ export interface ThreePointSummaryPostConfig extends ExtendedAnimePostBaseConfig
   showMeta: boolean;
 }
 
-export type ExtendedAnimePostConfig = HiddenGemsPostConfig | ThreePointSummaryPostConfig;
+export interface AnimeAnnouncementPostConfig extends ExtendedAnimePostBaseConfig {
+  kind: 'anime_announcement';
+  animeTitle: string;
+  englishTitle?: string;
+  posterImageUrl: string | null;
+  urgencyMode: AnnouncementUrgencyMode;
+  badgeText: string;
+  headline: string;
+  subDetails: string;
+  releaseDateText: string;
+  studioName: string;
+  formatLabel: string;
+  sourceNote: string;
+  ctaText: string;
+  announcementLayout: AnnouncementLayoutStyle;
+  showAccentStrip: boolean;
+  showDateChip: boolean;
+  showStudioChip: boolean;
+  dateLabelText?: string;
+}
+
+export type ExtendedAnimePostConfig =
+  | HiddenGemsPostConfig
+  | ThreePointSummaryPostConfig
+  | AnimeAnnouncementPostConfig;
 
 export function pickHiddenGemsFromCatalog(pool: AnimeItem[], count = 4): AnimeItem[] {
   if (pool.length === 0) return [];
@@ -3793,12 +3829,1230 @@ async function renderThreePointSummaryPost(
   return canvasToPngResult(canvas);
 }
 
+function drawAnnouncementPosterPlaceholder(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  accentHex: string,
+  secondaryHex: string,
+  displayFont: string
+): void {
+  const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+  grad.addColorStop(0, hexToRgba(accentHex, 0.25));
+  grad.addColorStop(0.5, '#1A1F2B');
+  grad.addColorStop(1, '#101318');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(secondaryHex, 0.3);
+  ctx.lineWidth = 2;
+  ctx.setLineDash([12, 10]);
+  drawRoundedRect(ctx, x + 22, y + 22, w - 44, h - 44, 16);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle = hexToRgba(secondaryHex, 0.9);
+  ctx.font = `800 ${Math.max(20, Math.round(Math.min(w, h) * 0.065))}px ${displayFont}`;
+  fillTextCenteredExact(ctx, 'البوستر الدعائي الرسمي', x + w / 2, y + h / 2 - 18, w - 64);
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.font = `600 ${Math.max(15, Math.round(Math.min(w, h) * 0.042))}px ${displayFont}`;
+  fillTextCenteredExact(ctx, 'ارفع صورة أو أضف رابط البوستر من القائمة', x + w / 2, y + h / 2 + 22, w - 64);
+  ctx.restore();
+}
+
+function drawBadgeBoxAligned(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  anchorX: number,
+  topY: number,
+  align: 'left' | 'right' | 'center',
+  options: {
+    bg: string;
+    border: string;
+    textColor: string;
+    fontSize?: number;
+    padX?: number;
+    height?: number;
+    maxWidth?: number;
+    fontFamily?: string;
+    radius?: number;
+  }
+): { width: number; height: number; x: number; y: number } {
+  const fontSize = options.fontSize ?? 20;
+  const padX = options.padX ?? 22;
+  const h = options.height ?? 42;
+  const radius = options.radius ?? Math.round(h / 2);
+  const ff = options.fontFamily || getDisplayFontForPreset('changa');
+  ctx.save();
+  ctx.font = `800 ${fontSize}px ${ff}`;
+  const safeText = truncateTextToWidth(ctx, text, (options.maxWidth ?? 520) - padX * 2);
+  const measured = ctx.measureText(safeText).width;
+  const boxW = Math.min(options.maxWidth ?? 520, Math.max(h + 16, measured + padX * 2));
+  const x =
+    align === 'right' ? anchorX - boxW : align === 'center' ? anchorX - boxW / 2 : anchorX;
+
+  drawRoundedRect(ctx, x, topY, boxW, h, radius);
+  ctx.fillStyle = options.bg;
+  ctx.fill();
+  ctx.strokeStyle = options.border;
+  ctx.lineWidth = 1.75;
+  ctx.stroke();
+
+  ctx.fillStyle = options.textColor;
+  ctx.textBaseline = 'middle';
+  fillTextCenteredExact(ctx, safeText, x + boxW / 2, topY + h / 2 + 1, boxW - padX * 1.1);
+  ctx.restore();
+  return { width: boxW, height: h, x, y: topY };
+}
+
+function drawAnnouncementMetaCard(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  value: string,
+  color: string,
+  displayFont: string,
+  bodyFont: string,
+  bgColor: string,
+  radius: number,
+  isCompact: boolean
+): void {
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, radius);
+  ctx.fillStyle = bgColor;
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(color, 0.55);
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Subtle colored top bar accent inside card
+  const barW = Math.min(w - 28, 62);
+  ctx.fillStyle = color;
+  drawRoundedRect(ctx, x + (w - barW) / 2, y + 6, barW, 3, 2);
+  ctx.fill();
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${isCompact ? 13 : 14}px ${bodyFont}`;
+  ctx.fillStyle = color;
+  fillTextCenteredExact(ctx, label, x + w / 2, y + h * 0.36, w - 18);
+
+  ctx.font = `800 ${isCompact ? 17 : 20}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  fillTextCenteredExact(ctx, truncateTextToWidth(ctx, value, w - 22), x + w / 2, y + h * 0.72, w - 22);
+  ctx.restore();
+}
+
+function drawAnnouncementMetaRow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  value: string,
+  color: string,
+  displayFont: string,
+  bodyFont: string,
+  bgColor: string,
+  isCompact: boolean
+): void {
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, 12);
+  ctx.fillStyle = bgColor;
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(color, 0.48);
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Right vertical accent stripe (RTL start)
+  ctx.fillStyle = color;
+  drawRoundedRect(ctx, x + w - 7, y + 10, 4, h - 20, 2);
+  ctx.fill();
+
+  const innerRight = x + w - 20;
+  const innerLeft = x + 16;
+  const innerW = innerRight - innerLeft;
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${isCompact ? 13 : 15}px ${bodyFont}`;
+  ctx.fillStyle = color;
+  fillTextRightExact(ctx, label, innerRight, y + h / 2 + 1, innerW * 0.38);
+
+  ctx.font = `800 ${isCompact ? 16 : 19}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'left';
+  ctx.fillText(truncateTextToWidth(ctx, value, innerW * 0.6), innerLeft, y + h / 2 + 1);
+  ctx.restore();
+}
+
+function drawAnnouncementFooter(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  handle: string | undefined,
+  platforms: string[] | undefined,
+  accentHex: string,
+  showFooter: boolean
+): void {
+  if (!showFooter) return;
+  const safeHandle = (handle || '@OtakuFlQma').trim() || '@OtakuFlQma';
+  const safePlatforms = (platforms && platforms.length > 0 ? platforms : ['Facebook', 'Instagram', 'Threads']).join('  ·  ');
+  const y = height - 40;
+
+  ctx.save();
+  // Subtle full-width hairline divider
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(56, y - 28);
+  ctx.lineTo(width - 56, y - 28);
+  ctx.stroke();
+
+  // Center accent dash on divider
+  ctx.fillStyle = accentHex;
+  drawRoundedRect(ctx, width / 2 - 44, y - 30, 88, 3.5, 2);
+  ctx.fill();
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 17px ${STUDIO_MONO_FONT_FAMILY}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+  fillTextCenteredExact(
+    ctx,
+    isolateLtr(`${safeHandle}   ·   ${safePlatforms}`),
+    width / 2,
+    y + 2,
+    width - 112
+  );
+  ctx.restore();
+}
+
+function drawBroadcastTopStrip(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  heightPx: number,
+  primaryText: string,
+  secondaryText: string,
+  isBreaking: boolean,
+  accentHex: string,
+  secondaryHex: string,
+  displayFont: string
+): void {
+  const stripColor = isBreaking ? '#DC2626' : accentHex;
+  const stripColorDark = isBreaking ? '#991B1B' : hexToRgba(accentHex, 0.9);
+  const grad = ctx.createLinearGradient(0, 0, width, 0);
+  grad.addColorStop(0, stripColorDark);
+  grad.addColorStop(0.55, stripColor);
+  grad.addColorStop(1, isBreaking ? '#B91C1C' : secondaryHex);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, heightPx);
+
+  // Subtle diagonal broadcast chevrons
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, heightPx);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  for (let i = -heightPx; i < width + heightPx; i += 44) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 18, 0);
+    ctx.lineTo(i - heightPx * 0.5 + 18, heightPx);
+    ctx.lineTo(i - heightPx * 0.5, heightPx);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Pulsing dot emblem on right side (RTL start)
+  const dotX = width - 42;
+  const dotY = heightPx / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, 13, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, 6.5, 0, Math.PI * 2);
+  ctx.fillStyle = isBreaking ? '#FEF08A' : '#FFFFFF';
+  ctx.fill();
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${Math.round(heightPx * 0.4)}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  fillTextRightExact(ctx, primaryText, width - 68, heightPx / 2 + 1, width * 0.62);
+
+  if (secondaryText.trim()) {
+    ctx.font = `700 ${Math.round(heightPx * 0.25)}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.textAlign = 'left';
+    ctx.fillText(truncateTextToWidth(ctx, secondaryText, width * 0.34), 34, heightPx / 2 + 1);
+  }
+  ctx.restore();
+}
+
+async function renderAnimeAnnouncementPost(
+  config: AnimeAnnouncementPostConfig
+): Promise<RenderedImageResult> {
+  const { canvas, ctx, width, height } = createStudioCanvas(config.aspect);
+  const isStory = config.aspect === 'story_9x16';
+  const isSquare = config.aspect === 'square_1x1';
+  const resolved = resolveStudioStyle(config.theme, config.style);
+  const palette = STUDIO_THEME_PALETTES[resolved.theme] ?? STUDIO_THEME_PALETTES.crimson;
+  const isBreaking = config.urgencyMode === 'breaking';
+  const accentHex = isBreaking ? '#E11D48' : resolved.accentHex || palette.accentHex;
+  const secondaryHex = palette.secondaryHex || '#F2D27A';
+  const displayFont = getDisplayFontForPreset(resolved.fontPreset);
+  const bodyFont = getBodyFontForPreset(resolved.fontPreset);
+  const cardRadius = Math.max(12, resolved.cardRadius);
+
+  const posterImg = await loadImageSmart(config.posterImageUrl);
+
+  const titleText = (config.animeTitle || '').trim() || 'عنوان الأنمي الجديد';
+  const engSub = (config.englishTitle || '').trim();
+  const headlineText =
+    (config.headline || '').trim() ||
+    (isBreaking
+      ? 'رسمياً: الكشف عن أنمي جديد مع بوستر دعائي!'
+      : 'إعلان رسمي جديد عن أنمي منتظر!');
+  const badgeText =
+    (config.badgeText || '').trim() ||
+    (isBreaking ? 'خبر عاجل · إعلان رسمي' : 'خبر جديد · أنمي قادم');
+  const detailsText = (config.subDetails || '').trim();
+  const releaseText = (config.releaseDateText || '').trim();
+  const studioText = (config.studioName || '').trim();
+  const formatText = (config.formatLabel || '').trim();
+  const sourceText = (config.sourceNote || '').trim();
+  const ctaText = (config.ctaText || '').trim();
+  const stripTag = isBreaking ? 'BREAKING NEWS' : 'NEW ANNOUNCEMENT';
+  const stripRightLabel = isBreaking
+    ? 'خبر عاجل · إعلان رسمي'
+    : 'خبر جديد · الكشف عن أنمي';
+  const stripH = isStory ? 66 : isSquare ? 54 : 58;
+  const footerReserve = resolved.showFooter ? 86 : 42;
+
+  // Build metadata chips
+  const metaChips: Array<{ label: string; value: string; color: string }> = [];
+  if (config.showDateChip && releaseText) {
+    metaChips.push({
+      label: 'موعد العرض',
+      value: releaseText,
+      color: isBreaking ? '#FB7185' : secondaryHex,
+    });
+  }
+  if (config.showStudioChip && studioText) {
+    metaChips.push({ label: 'الاستوديو', value: studioText, color: '#38BDF8' });
+  }
+  if (formatText) {
+    metaChips.push({ label: 'التصنيف', value: formatText, color: '#34D399' });
+  }
+
+  // Shared helper to measure wrapped lines safely
+  const measureLines = (
+    text: string,
+    font: string,
+    maxWidth: number,
+    maxLines: number
+  ): string[] => {
+    if (!text) return [];
+    ctx.save();
+    ctx.font = font;
+    const lines = wrapTextLines(ctx, text, maxWidth, maxLines);
+    ctx.restore();
+    return lines;
+  };
+
+  // -----------------------------------------------------------------------
+  // LAYOUT 1: poster_hero (Full-bleed Key Visual + Pre-measured Bottom Desk)
+  // -----------------------------------------------------------------------
+  if (config.announcementLayout === 'poster_hero') {
+    await paintCleanCanvasBg(ctx, width, height, resolved, accentHex);
+    if (posterImg) {
+      drawImageCoverTop(ctx, posterImg, 0, 0, width, height, 0.14);
+    } else {
+      drawAnnouncementPosterPlaceholder(
+        ctx,
+        40,
+        120,
+        width - 80,
+        height * 0.52,
+        accentHex,
+        secondaryHex,
+        displayFont
+      );
+    }
+
+    // Top subtle vignette for strip/logo legibility
+    const topFade = ctx.createLinearGradient(0, 0, 0, 260);
+    topFade.addColorStop(0, 'rgba(8, 10, 16, 0.86)');
+    topFade.addColorStop(1, 'rgba(8, 10, 16, 0)');
+    ctx.fillStyle = topFade;
+    ctx.fillRect(0, 0, width, 260);
+
+    const padX = isSquare ? 48 : 56;
+    const textW = width - padX * 2;
+    const rightX = width - padX;
+
+    // Typography sizes & generous Arabic line heights (prevent diacritic collisions!)
+    const badgeH = isSquare ? 38 : 44;
+    const badgeFontSize = isSquare ? 17 : 19;
+
+    const hlFontSize = isStory ? 28 : isSquare ? 22 : 25;
+    const hlFont = `800 ${hlFontSize}px ${bodyFont}`;
+    const hlLineH = Math.round(hlFontSize * 1.52);
+    const hlLines = measureLines(headlineText, hlFont, textW, 2);
+
+    const titleFontSize = isStory ? 54 : isSquare ? 38 : 48;
+    const titleFont = `900 ${titleFontSize}px ${displayFont}`;
+    const titleLineH = Math.round(titleFontSize * 1.44);
+    const titleLines = measureLines(titleText, titleFont, textW, 2);
+
+    const engFontSize = isSquare ? 16 : 19;
+    const engLineH = Math.round(engFontSize * 1.45);
+
+    const chipH = isSquare ? 68 : 76;
+
+    const detailsFontSize = isStory ? 22 : isSquare ? 17 : 19;
+    const detailsFont = `500 ${detailsFontSize}px ${bodyFont}`;
+    const detailsLineH = Math.round(detailsFontSize * 1.54);
+    const detailsLines = measureLines(detailsText, detailsFont, textW, isStory ? 3 : 2);
+
+    const ctaFontSize = isSquare ? 18 : 21;
+    const ctaLineH = Math.round(ctaFontSize * 1.48);
+
+    const srcFontSize = isSquare ? 14 : 16;
+    const srcLineH = Math.round(srcFontSize * 1.45);
+
+    // Pre-measure exact total height of bottom news desk (top -> bottom)
+    const gBadgeToHl = isSquare ? 16 : 20;
+    const gHlToTitle = isSquare ? 10 : 14;
+    const gTitleToEng = engSub ? (isSquare ? 8 : 10) : 0;
+    const gHeaderToChips = metaChips.length > 0 ? (isSquare ? 18 : 24) : 0;
+    const gChipsToDetails = detailsLines.length > 0 ? (isSquare ? 18 : 24) : 0;
+    const gDetailsToCta = ctaText ? (isSquare ? 16 : 20) : 0;
+    const gCtaToSource = sourceText ? (isSquare ? 8 : 10) : 0;
+
+    const totalDeskH =
+      badgeH +
+      gBadgeToHl +
+      hlLines.length * hlLineH +
+      gHlToTitle +
+      titleLines.length * titleLineH +
+      (engSub ? gTitleToEng + engLineH : 0) +
+      (metaChips.length > 0 ? gHeaderToChips + chipH : 0) +
+      (detailsLines.length > 0 ? gChipsToDetails + detailsLines.length * detailsLineH : 0) +
+      (ctaText ? gDetailsToCta + ctaLineH : 0) +
+      (sourceText ? gCtaToSource + srcLineH : 0);
+
+    const deskBottomLimit = height - footerReserve - (isSquare ? 14 : 20);
+    const deskTopY = deskBottomLimit - totalDeskH;
+
+    // Smooth cinematic scrim anchored precisely to the news desk height
+    const scrimStart = Math.max(stripH + 80, deskTopY - (isStory ? 260 : isSquare ? 170 : 210));
+    const bottomFade = ctx.createLinearGradient(0, scrimStart, 0, height);
+    bottomFade.addColorStop(0, 'rgba(10, 12, 18, 0)');
+    bottomFade.addColorStop(0.28, 'rgba(10, 12, 18, 0.72)');
+    bottomFade.addColorStop(0.54, 'rgba(10, 12, 18, 0.92)');
+    bottomFade.addColorStop(1, 'rgba(8, 10, 14, 0.99)');
+    ctx.fillStyle = bottomFade;
+    ctx.fillRect(0, scrimStart, width, height - scrimStart);
+
+    if (config.showAccentStrip) {
+      drawBroadcastTopStrip(
+        ctx,
+        width,
+        stripH,
+        stripRightLabel,
+        config.dateLabelText ? isolateLtr(config.dateLabelText) : stripTag,
+        isBreaking,
+        accentHex,
+        secondaryHex,
+        displayFont
+      );
+    }
+
+    const markTop = (config.showAccentStrip ? stripH : 0) + (isSquare ? 20 : 26);
+    await drawCompactBrandMark(
+      ctx,
+      rightX,
+      markTop,
+      isSquare ? 58 : 72,
+      config.brand.customLogoUrl,
+      resolved,
+      'right'
+    );
+
+    // Draw news desk strictly top-to-bottom — impossible to overlap!
+    let cy = deskTopY;
+
+    drawBadgeBoxAligned(ctx, badgeText, rightX, cy, 'right', {
+      bg: isBreaking ? '#DC2626' : accentHex,
+      border: isBreaking ? '#FCA5A5' : secondaryHex,
+      textColor: '#FFFFFF',
+      fontSize: badgeFontSize,
+      height: badgeH,
+      padX: 22,
+      maxWidth: 420,
+      fontFamily: displayFont,
+    });
+    cy += badgeH + gBadgeToHl;
+
+    ctx.textBaseline = 'middle';
+    ctx.font = hlFont;
+    ctx.fillStyle = isBreaking ? '#FDA4AF' : secondaryHex;
+    for (const line of hlLines) {
+      fillTextRightExact(ctx, line, rightX, cy + hlLineH / 2, textW);
+      cy += hlLineH;
+    }
+    cy += gHlToTitle;
+
+    ctx.font = titleFont;
+    ctx.fillStyle = '#FFFFFF';
+    for (const line of titleLines) {
+      fillTextRightExact(ctx, line, rightX, cy + titleLineH / 2, textW);
+      cy += titleLineH;
+    }
+
+    if (engSub) {
+      cy += gTitleToEng;
+      ctx.font = `700 ${engFontSize}px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = 'rgba(242, 210, 122, 0.92)';
+      fillTextRightExact(ctx, truncateTextToWidth(ctx, isolateLtr(engSub), textW), rightX, cy + engLineH / 2, textW);
+      cy += engLineH;
+    }
+
+    if (metaChips.length > 0) {
+      cy += gHeaderToChips;
+      const chipGap = 14;
+      const chipW = (textW - chipGap * (metaChips.length - 1)) / metaChips.length;
+      metaChips.forEach((chip, idx) => {
+        const cx = rightX - (idx + 1) * chipW - idx * chipGap;
+        drawAnnouncementMetaCard(
+          ctx,
+          cx,
+          cy,
+          chipW,
+          chipH,
+          chip.label,
+          chip.value,
+          chip.color,
+          displayFont,
+          bodyFont,
+          'rgba(16, 19, 24, 0.9)',
+          Math.max(10, cardRadius - 2),
+          isSquare
+        );
+      });
+      cy += chipH;
+    }
+
+    if (detailsLines.length > 0) {
+      cy += gChipsToDetails;
+      ctx.font = detailsFont;
+      ctx.fillStyle = '#E5E7EB';
+      for (const line of detailsLines) {
+        fillTextRightExact(ctx, line, rightX, cy + detailsLineH / 2, textW);
+        cy += detailsLineH;
+      }
+    }
+
+    if (ctaText) {
+      cy += gDetailsToCta;
+      ctx.font = `800 ${ctaFontSize}px ${displayFont}`;
+      ctx.fillStyle = isBreaking ? '#FDA4AF' : secondaryHex;
+      fillTextRightExact(ctx, truncateTextToWidth(ctx, ctaText, textW), rightX, cy + ctaLineH / 2, textW);
+      cy += ctaLineH;
+    }
+
+    if (sourceText) {
+      cy += gCtaToSource;
+      ctx.font = `600 ${srcFontSize}px ${bodyFont}`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.66)';
+      fillTextRightExact(ctx, truncateTextToWidth(ctx, sourceText, textW), rightX, cy + srcLineH / 2, textW);
+    }
+
+    drawAnnouncementFooter(
+      ctx,
+      width,
+      height,
+      config.brand.socialHandle,
+      config.brand.socialPlatforms,
+      accentHex,
+      resolved.showFooter
+    );
+    return canvasToPngResult(canvas);
+  }
+
+  // -----------------------------------------------------------------------
+  // LAYOUT 2: split_alert (Editorial Split News Card — Balanced & Crisp)
+  // -----------------------------------------------------------------------
+  if (config.announcementLayout === 'split_alert') {
+    await paintCleanCanvasBg(ctx, width, height, resolved, accentHex);
+
+    if (config.showAccentStrip) {
+      drawBroadcastTopStrip(
+        ctx,
+        width,
+        stripH,
+        stripRightLabel,
+        config.dateLabelText ? isolateLtr(config.dateLabelText) : stripTag,
+        isBreaking,
+        accentHex,
+        secondaryHex,
+        displayFont
+      );
+    }
+
+    const contentTop = (config.showAccentStrip ? stripH : 0) + (isSquare ? 22 : 28);
+    const contentBottom = height - footerReserve - (isSquare ? 18 : 24);
+    const padX = isSquare ? 36 : 44;
+
+    if (isStory) {
+      // Vertical Editorial Split for 9:16
+      const availH = contentBottom - contentTop;
+      const posterH = Math.round(availH * 0.49);
+      const posterW = width - padX * 2;
+      const rightX = width - padX;
+
+      ctx.save();
+      drawRoundedRect(ctx, padX, contentTop, posterW, posterH, cardRadius);
+      ctx.clip();
+      if (posterImg) {
+        drawImageCoverTop(ctx, posterImg, padX, contentTop, posterW, posterH, 0.14);
+      } else {
+        drawAnnouncementPosterPlaceholder(
+          ctx,
+          padX,
+          contentTop,
+          posterW,
+          posterH,
+          accentHex,
+          secondaryHex,
+          displayFont
+        );
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = isBreaking ? '#F43F5E' : hexToRgba(secondaryHex, 0.78);
+      ctx.lineWidth = 3;
+      drawRoundedRect(ctx, padX, contentTop, posterW, posterH, cardRadius);
+      ctx.stroke();
+
+      await drawCompactBrandMark(
+        ctx,
+        padX + 20,
+        contentTop + 18,
+        66,
+        config.brand.customLogoUrl,
+        resolved,
+        'left'
+      );
+
+      // Bottom News Desk (strictly top-to-bottom, zero overlap)
+      const infoTop = contentTop + posterH + 28;
+      const textW = posterW;
+      let cy = infoTop;
+
+      const badgeH = 44;
+      drawBadgeBoxAligned(ctx, badgeText, rightX, cy, 'right', {
+        bg: isBreaking ? '#DC2626' : accentHex,
+        border: isBreaking ? '#FCA5A5' : secondaryHex,
+        textColor: '#FFFFFF',
+        fontSize: 20,
+        height: badgeH,
+        padX: 22,
+        maxWidth: 400,
+        fontFamily: displayFont,
+      });
+      cy += badgeH + 22;
+
+      const hlFont = `800 28px ${bodyFont}`;
+      const hlLineH = 44;
+      ctx.textBaseline = 'middle';
+      ctx.font = hlFont;
+      ctx.fillStyle = isBreaking ? '#FDA4AF' : secondaryHex;
+      for (const l of measureLines(headlineText, hlFont, textW, 2)) {
+        fillTextRightExact(ctx, l, rightX, cy + hlLineH / 2, textW);
+        cy += hlLineH;
+      }
+      cy += 12;
+
+      const titleFont = `900 50px ${displayFont}`;
+      const titleLineH = 72;
+      ctx.font = titleFont;
+      ctx.fillStyle = '#FFFFFF';
+      for (const l of measureLines(titleText, titleFont, textW, 2)) {
+        fillTextRightExact(ctx, l, rightX, cy + titleLineH / 2, textW);
+        cy += titleLineH;
+      }
+
+      if (engSub) {
+        cy += 8;
+        ctx.font = `700 20px ${STUDIO_MONO_FONT_FAMILY}`;
+        ctx.fillStyle = secondaryHex;
+        fillTextRightExact(ctx, truncateTextToWidth(ctx, isolateLtr(engSub), textW), rightX, cy + 14, textW);
+        cy += 34;
+      }
+
+      if (metaChips.length > 0 && cy + 78 < contentBottom - 120) {
+        cy += 22;
+        const chipH = 74;
+        const gap = 14;
+        const chipW = (textW - gap * (metaChips.length - 1)) / metaChips.length;
+        metaChips.forEach((chip, i) => {
+          const cx = rightX - (i + 1) * chipW - i * gap;
+          drawAnnouncementMetaCard(
+            ctx,
+            cx,
+            cy,
+            chipW,
+            chipH,
+            chip.label,
+            chip.value,
+            chip.color,
+            displayFont,
+            bodyFont,
+            palette.cardBg,
+            12,
+            false
+          );
+        });
+        cy += chipH + 22;
+      }
+
+      if (detailsText && cy + 36 < contentBottom - 96) {
+        const dFont = `500 23px ${bodyFont}`;
+        const dLineH = 36;
+        ctx.font = dFont;
+        ctx.fillStyle = '#E5E7EB';
+        for (const l of measureLines(detailsText, dFont, textW, 3)) {
+          if (cy + dLineH > contentBottom - 88) break;
+          fillTextRightExact(ctx, l, rightX, cy + dLineH / 2, textW);
+          cy += dLineH;
+        }
+      }
+
+      // Bottom CTA & Source anchored cleanly
+      const ctaBottomY = contentBottom - (sourceText ? 46 : 16);
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padX, ctaBottomY - 28);
+      ctx.lineTo(rightX, ctaBottomY - 28);
+      ctx.stroke();
+
+      if (ctaText) {
+        ctx.font = `800 22px ${displayFont}`;
+        ctx.fillStyle = isBreaking ? '#FDA4AF' : secondaryHex;
+        fillTextRightExact(ctx, truncateTextToWidth(ctx, ctaText, textW), rightX, ctaBottomY, textW);
+      }
+      if (sourceText) {
+        ctx.font = `600 17px ${bodyFont}`;
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        fillTextRightExact(ctx, truncateTextToWidth(ctx, sourceText, textW), rightX, contentBottom - 12, textW);
+      }
+    } else {
+      // Side-by-Side Magazine Split for 4:5 and 1:1 (Poster Left, News Desk Right)
+      const areaH = contentBottom - contentTop;
+      const posterW = Math.round((width - padX * 2) * (isSquare ? 0.45 : 0.48));
+      const posterX = padX;
+      const dividerGap = 16;
+      const infoX = posterX + posterW + dividerGap + 18;
+      const infoRight = width - padX;
+      const infoW = infoRight - infoX;
+
+      ctx.save();
+      drawRoundedRect(ctx, posterX, contentTop, posterW, areaH, cardRadius);
+      ctx.clip();
+      if (posterImg) {
+        drawImageCoverTop(ctx, posterImg, posterX, contentTop, posterW, areaH, 0.14);
+      } else {
+        drawAnnouncementPosterPlaceholder(
+          ctx,
+          posterX,
+          contentTop,
+          posterW,
+          areaH,
+          accentHex,
+          secondaryHex,
+          displayFont
+        );
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = isBreaking ? '#F43F5E' : hexToRgba(secondaryHex, 0.78);
+      ctx.lineWidth = 3;
+      drawRoundedRect(ctx, posterX, contentTop, posterW, areaH, cardRadius);
+      ctx.stroke();
+
+      // Clean vertical accent divider
+      ctx.save();
+      ctx.fillStyle = isBreaking ? '#E11D48' : accentHex;
+      drawRoundedRect(ctx, posterX + posterW + 12, contentTop + 28, 5, areaH - 56, 3);
+      ctx.fill();
+      ctx.restore();
+
+      // Top Brand Mark (bigger & crisp!)
+      const logoH = isSquare ? 56 : 70;
+      await drawCompactBrandMark(
+        ctx,
+        infoRight,
+        contentTop + 4,
+        logoH,
+        config.brand.customLogoUrl,
+        resolved,
+        'right'
+      );
+
+      // Measure middle editorial stack so it centers harmoniously between logo and footer block!
+      const headerBottom = contentTop + logoH + (isSquare ? 22 : 28);
+      const bottomBlockH = (ctaText ? 34 : 0) + (sourceText ? 26 : 0) + 28;
+      const midBottomLimit = contentBottom - bottomBlockH;
+      const midAvailH = Math.max(200, midBottomLimit - headerBottom);
+
+      const badgeH = isSquare ? 36 : 42;
+      const hlFontSize = isSquare ? 20 : 23;
+      const hlFont = `800 ${hlFontSize}px ${bodyFont}`;
+      const hlLineH = Math.round(hlFontSize * 1.54);
+      const hlLines = measureLines(headlineText, hlFont, infoW, 2);
+
+      const titleFontSize = isSquare ? 32 : 41;
+      const titleFont = `900 ${titleFontSize}px ${displayFont}`;
+      const titleLineH = Math.round(titleFontSize * 1.44);
+      const titleLines = measureLines(titleText, titleFont, infoW, 3);
+
+      const engFontSize = isSquare ? 14 : 17;
+      const engLineH = Math.round(engFontSize * 1.45);
+
+      const rowH = isSquare ? 48 : 56;
+      const rowGap = 12;
+      const rowsTotalH =
+        metaChips.length > 0 ? metaChips.length * rowH + (metaChips.length - 1) * rowGap : 0;
+
+      const dFontSize = isSquare ? 16 : 19;
+      const dFont = `500 ${dFontSize}px ${bodyFont}`;
+      const dLineH = Math.round(dFontSize * 1.56);
+      const dLines = measureLines(detailsText, dFont, infoW, isSquare ? 3 : 4);
+
+      const g1 = isSquare ? 18 : 24;
+      const g2 = isSquare ? 12 : 16;
+      const g3 = engSub ? (isSquare ? 8 : 10) : 0;
+      const g4 = metaChips.length > 0 ? (isSquare ? 20 : 28) : 0;
+      const g5 = dLines.length > 0 ? (isSquare ? 20 : 26) : 0;
+
+      const midStackH =
+        badgeH +
+        g1 +
+        hlLines.length * hlLineH +
+        g2 +
+        titleLines.length * titleLineH +
+        (engSub ? g3 + engLineH : 0) +
+        (metaChips.length > 0 ? g4 + rowsTotalH : 0) +
+        (dLines.length > 0 ? g5 + dLines.length * dLineH : 0);
+
+      let cy = headerBottom + Math.max(0, Math.round((midAvailH - midStackH) * 0.38));
+
+      // Right-aligned badge flush with infoRight!
+      drawBadgeBoxAligned(ctx, badgeText, infoRight, cy, 'right', {
+        bg: isBreaking ? '#DC2626' : accentHex,
+        border: isBreaking ? '#FCA5A5' : secondaryHex,
+        textColor: '#FFFFFF',
+        fontSize: isSquare ? 16 : 18,
+        height: badgeH,
+        padX: 18,
+        maxWidth: infoW,
+        fontFamily: displayFont,
+      });
+      cy += badgeH + g1;
+
+      ctx.textBaseline = 'middle';
+      ctx.font = hlFont;
+      ctx.fillStyle = isBreaking ? '#FDA4AF' : secondaryHex;
+      for (const l of hlLines) {
+        fillTextRightExact(ctx, l, infoRight, cy + hlLineH / 2, infoW);
+        cy += hlLineH;
+      }
+      cy += g2;
+
+      ctx.font = titleFont;
+      ctx.fillStyle = '#FFFFFF';
+      for (const l of titleLines) {
+        fillTextRightExact(ctx, l, infoRight, cy + titleLineH / 2, infoW);
+        cy += titleLineH;
+      }
+
+      if (engSub) {
+        cy += g3;
+        ctx.font = `700 ${engFontSize}px ${STUDIO_MONO_FONT_FAMILY}`;
+        ctx.fillStyle = secondaryHex;
+        fillTextRightExact(ctx, truncateTextToWidth(ctx, isolateLtr(engSub), infoW), infoRight, cy + engLineH / 2, infoW);
+        cy += engLineH;
+      }
+
+      if (metaChips.length > 0) {
+        cy += g4;
+        metaChips.forEach((chip) => {
+          if (cy + rowH <= midBottomLimit) {
+            drawAnnouncementMetaRow(
+              ctx,
+              infoX,
+              cy,
+              infoW,
+              rowH,
+              chip.label,
+              chip.value,
+              chip.color,
+              displayFont,
+              bodyFont,
+              palette.cardBg,
+              isSquare
+            );
+            cy += rowH + rowGap;
+          }
+        });
+        cy -= rowGap;
+      }
+
+      if (dLines.length > 0) {
+        cy += g5;
+        ctx.font = dFont;
+        ctx.fillStyle = '#E2E4E9';
+        for (const l of dLines) {
+          if (cy + dLineH > contentBottom - bottomBlockH + 8) break;
+          fillTextRightExact(ctx, l, infoRight, cy + dLineH / 2, infoW);
+          cy += dLineH;
+        }
+      }
+
+      // Bottom hairline + CTA + Source
+      if (ctaText || sourceText) {
+        const divY = contentBottom - (ctaText ? 34 : 0) - (sourceText ? 26 : 0) - 10;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(infoX, divY);
+        ctx.lineTo(infoRight, divY);
+        ctx.stroke();
+
+        ctx.fillStyle = secondaryHex;
+        drawRoundedRect(ctx, infoRight - 58, divY - 1.5, 58, 3, 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      let by = contentBottom - (sourceText ? 26 : 0);
+      if (ctaText) {
+        ctx.font = `800 ${isSquare ? 16 : 19}px ${displayFont}`;
+        ctx.fillStyle = isBreaking ? '#FDA4AF' : secondaryHex;
+        fillTextRightExact(ctx, truncateTextToWidth(ctx, ctaText, infoW), infoRight, by - 16, infoW);
+      }
+      if (sourceText) {
+        ctx.font = `600 ${isSquare ? 13 : 15}px ${bodyFont}`;
+        ctx.fillStyle = 'rgba(255,255,255,0.62)';
+        fillTextRightExact(ctx, truncateTextToWidth(ctx, sourceText, infoW), infoRight, contentBottom - 10, infoW);
+      }
+    }
+
+    drawAnnouncementFooter(
+      ctx,
+      width,
+      height,
+      config.brand.socialHandle,
+      config.brand.socialPlatforms,
+      accentHex,
+      resolved.showFooter
+    );
+    return canvasToPngResult(canvas);
+  }
+
+  // -----------------------------------------------------------------------
+  // LAYOUT 3 (Default): news_flash (Balanced Broadcast News + Framed Poster)
+  // -----------------------------------------------------------------------
+  await paintStudioBackground(ctx, width, height, config.theme, {
+    useTextureImage: true,
+    style: config.style,
+  });
+
+  if (posterImg && !resolved.customBgImageUrl) {
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    drawImageCoverTop(ctx, posterImg, 0, 0, width, height, 0.25);
+    ctx.restore();
+    const veil = ctx.createLinearGradient(0, 0, 0, height);
+    veil.addColorStop(0, 'rgba(12, 14, 20, 0.88)');
+    veil.addColorStop(0.5, 'rgba(12, 14, 20, 0.78)');
+    veil.addColorStop(1, 'rgba(10, 12, 18, 0.96)');
+    ctx.fillStyle = veil;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  if (config.showAccentStrip) {
+    drawBroadcastTopStrip(
+      ctx,
+      width,
+      stripH,
+      stripRightLabel,
+      config.dateLabelText ? isolateLtr(config.dateLabelText) : stripTag,
+      isBreaking,
+      accentHex,
+      secondaryHex,
+      displayFont
+    );
+  }
+
+  const padX = isSquare ? 48 : 56;
+  const textW = width - padX * 2;
+
+  // Header row: Logo (right) + Badge (left) vertically centered together!
+  const headerTop = (config.showAccentStrip ? stripH : 0) + (isSquare ? 18 : 24);
+  const logoH = isSquare ? 56 : 68;
+  const badgeH = isSquare ? 38 : 42;
+  const headerMidY = headerTop + logoH / 2;
+
+  await drawCompactBrandMark(
+    ctx,
+    width - padX,
+    headerTop,
+    logoH,
+    config.brand.customLogoUrl,
+    resolved,
+    'right'
+  );
+
+  drawBadgeBoxAligned(ctx, badgeText, padX, headerMidY - badgeH / 2, 'left', {
+    bg: isBreaking ? 'rgba(220, 38, 38, 0.3)' : hexToRgba(accentHex, 0.28),
+    border: isBreaking ? '#F43F5E' : hexToRgba(accentHex, 0.85),
+    textColor: isBreaking ? '#FECDD3' : '#FFFFFF',
+    fontSize: isSquare ? 16 : 19,
+    height: badgeH,
+    padX: 20,
+    maxWidth: 380,
+    fontFamily: displayFont,
+  });
+
+  // Centered Bold News Headline
+  let cursorY = headerTop + logoH + (isSquare ? 14 : 20);
+  const hlFontSize = isStory ? 44 : isSquare ? 30 : 38;
+  const hlFont = `900 ${hlFontSize}px ${displayFont}`;
+  const hlLineH = Math.round(hlFontSize * 1.44);
+  const hlLines = measureLines(headlineText, hlFont, textW, 2);
+
+  ctx.textBaseline = 'middle';
+  ctx.font = hlFont;
+  ctx.fillStyle = '#FFFFFF';
+  for (const hl of hlLines) {
+    fillTextCenteredExact(ctx, hl, width / 2, cursorY + hlLineH / 2, textW);
+    cursorY += hlLineH;
+  }
+
+  // Pre-measure BOTTOM block accurately so the poster fills the exact remaining vertical space (NO empty void!)
+  const titleFontSize = isStory ? 46 : isSquare ? 31 : 40;
+  const titleFont = `900 ${titleFontSize}px ${displayFont}`;
+  const titleLineH = Math.round(titleFontSize * 1.42);
+  const titleLines = measureLines(titleText, titleFont, textW, 2);
+
+  const engFontSize = isSquare ? 15 : 18;
+  const engLineH = Math.round(engFontSize * 1.45);
+
+  const chipH = isSquare ? 66 : 74;
+
+  const detailsFontSize = isStory ? 23 : isSquare ? 17 : 20;
+  const detailsFont = `500 ${detailsFontSize}px ${bodyFont}`;
+  const detailsLineH = Math.round(detailsFontSize * 1.54);
+  const detailsLines = measureLines(detailsText, detailsFont, textW - 24, isStory ? 3 : 2);
+
+  const ctaFontSize = isSquare ? 18 : 21;
+  const ctaLineH = Math.round(ctaFontSize * 1.45);
+  const srcFontSize = isSquare ? 14 : 16;
+  const srcLineH = Math.round(srcFontSize * 1.4);
+
+  const gPosterToTitle = isSquare ? 18 : 24;
+  const gTitleToEng = engSub ? 8 : 0;
+  const gBeforeChips = metaChips.length > 0 ? (isSquare ? 14 : 20) : 0;
+  const gBeforeDetails = detailsLines.length > 0 ? (isSquare ? 14 : 18) : 0;
+  const gBeforeCta = ctaText || sourceText ? (isSquare ? 16 : 22) : 0;
+  const gCtaToSrc = ctaText && sourceText ? 8 : 0;
+
+  const bottomBlockH =
+    gPosterToTitle +
+    titleLines.length * titleLineH +
+    (engSub ? gTitleToEng + engLineH : 0) +
+    (metaChips.length > 0 ? gBeforeChips + chipH : 0) +
+    (detailsLines.length > 0 ? gBeforeDetails + detailsLines.length * detailsLineH : 0) +
+    (ctaText || sourceText
+      ? gBeforeCta + (ctaText ? ctaLineH : 0) + gCtaToSrc + (sourceText ? srcLineH : 0)
+      : 0);
+
+  const posterTop = cursorY + (isSquare ? 16 : 22);
+  const maxPosterBottom = height - footerReserve - 16 - bottomBlockH;
+  const posterH = Math.max(
+    isSquare ? 260 : 340,
+    Math.min(isStory ? 880 : isSquare ? 520 : 660, maxPosterBottom - posterTop)
+  );
+  const posterW = Math.round(Math.min(width - padX * 2 - 40, posterH * 0.8));
+  const posterX = (width - posterW) / 2;
+
+  // Ambient glow behind poster
+  ctx.save();
+  ctx.shadowColor = isBreaking ? 'rgba(225, 29, 72, 0.45)' : hexToRgba(accentHex, 0.4);
+  ctx.shadowBlur = 40;
+  drawRoundedRect(ctx, posterX, posterTop, posterW, posterH, cardRadius + 4);
+  ctx.fillStyle = '#14171F';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRect(ctx, posterX, posterTop, posterW, posterH, cardRadius + 4);
+  ctx.clip();
+  if (posterImg) {
+    drawImageCoverTop(ctx, posterImg, posterX, posterTop, posterW, posterH, 0.14);
+  } else {
+    drawAnnouncementPosterPlaceholder(
+      ctx,
+      posterX,
+      posterTop,
+      posterW,
+      posterH,
+      accentHex,
+      secondaryHex,
+      displayFont
+    );
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = isBreaking ? '#F43F5E' : hexToRgba(secondaryHex, 0.82);
+  ctx.lineWidth = 3;
+  drawRoundedRect(ctx, posterX, posterTop, posterW, posterH, cardRadius + 4);
+  ctx.stroke();
+
+  // Floating corner label inset cleanly from poster top-right edge
+  drawBadgeBoxAligned(ctx, 'البوستر الدعائي', posterX + posterW - 14, posterTop + 14, 'right', {
+    bg: 'rgba(12, 14, 20, 0.88)',
+    border: isBreaking ? '#F43F5E' : secondaryHex,
+    textColor: isBreaking ? '#FECDD3' : '#F2D27A',
+    fontSize: 15,
+    padX: 16,
+    height: 34,
+    maxWidth: 190,
+    fontFamily: displayFont,
+  });
+
+  // Draw bottom typography stack strictly top-to-bottom below the poster
+  let infoY = posterTop + posterH + gPosterToTitle;
+
+  ctx.font = titleFont;
+  ctx.fillStyle = '#FFFFFF';
+  for (const tl of titleLines) {
+    fillTextCenteredExact(ctx, tl, width / 2, infoY + titleLineH / 2, textW);
+    infoY += titleLineH;
+  }
+
+  if (engSub) {
+    infoY += gTitleToEng;
+    ctx.font = `700 ${engFontSize}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = secondaryHex;
+    fillTextCenteredExact(
+      ctx,
+      truncateTextToWidth(ctx, isolateLtr(engSub), textW),
+      width / 2,
+      infoY + engLineH / 2,
+      textW
+    );
+    infoY += engLineH;
+  }
+
+  if (metaChips.length > 0) {
+    infoY += gBeforeChips;
+    const chipGap = 14;
+    const chipW = (textW - chipGap * (metaChips.length - 1)) / metaChips.length;
+    metaChips.forEach((chip, idx) => {
+      const cx = width - padX - (idx + 1) * chipW - idx * chipGap;
+      drawAnnouncementMetaCard(
+        ctx,
+        cx,
+        infoY,
+        chipW,
+        chipH,
+        chip.label,
+        chip.value,
+        chip.color,
+        displayFont,
+        bodyFont,
+        palette.cardBg,
+        Math.max(10, cardRadius - 2),
+        isSquare
+      );
+    });
+    infoY += chipH;
+  }
+
+  if (detailsLines.length > 0) {
+    infoY += gBeforeDetails;
+    ctx.font = detailsFont;
+    ctx.fillStyle = '#DCE0E8';
+    for (const line of detailsLines) {
+      fillTextCenteredExact(ctx, line, width / 2, infoY + detailsLineH / 2, textW - 24);
+      infoY += detailsLineH;
+    }
+  }
+
+  if (ctaText || sourceText) {
+    infoY += gBeforeCta;
+    if (ctaText) {
+      ctx.font = `800 ${ctaFontSize}px ${displayFont}`;
+      ctx.fillStyle = isBreaking ? '#FDA4AF' : secondaryHex;
+      fillTextCenteredExact(
+        ctx,
+        truncateTextToWidth(ctx, ctaText, textW),
+        width / 2,
+        infoY + ctaLineH / 2,
+        textW
+      );
+      infoY += ctaLineH;
+    }
+    if (sourceText) {
+      if (ctaText) infoY += gCtaToSrc;
+      ctx.font = `600 ${srcFontSize}px ${bodyFont}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      fillTextCenteredExact(
+        ctx,
+        truncateTextToWidth(ctx, sourceText, textW),
+        width / 2,
+        infoY + srcLineH / 2,
+        textW
+      );
+    }
+  }
+
+  drawAnnouncementFooter(
+    ctx,
+    width,
+    height,
+    config.brand.socialHandle,
+    config.brand.socialPlatforms,
+    accentHex,
+    resolved.showFooter
+  );
+
+  return canvasToPngResult(canvas);
+}
+
 export async function renderExtendedAnimePostCanvas(
   config: ExtendedAnimePostConfig
 ): Promise<RenderedImageResult> {
   await ensureStudioFontsLoaded();
   if (config.kind === 'hidden_gems') {
     return renderHiddenGemsPost(config);
+  }
+  if (config.kind === 'anime_announcement') {
+    return renderAnimeAnnouncementPost(config);
   }
   return renderThreePointSummaryPost(config);
 }
@@ -3818,6 +5072,33 @@ export function buildCaptionForExtendedPost(
       'أي عمل من هذه القائمة تنصح الآخرين بمشاهدته؟ 👇',
       `تابعنا: ${socialHandle}`,
       '#جواهر_مخفية #ترشيحات_أنمي #OtakuFlQma',
+    ]
+      .filter((l, i, arr) => !(l === '' && arr[i - 1] === ''))
+      .join('\n');
+  }
+
+  if (config.kind === 'anime_announcement') {
+    const isBreaking = config.urgencyMode === 'breaking';
+    const prefix = isBreaking ? '🚨 عاجل |' : '📢 خبر جديد |';
+    const metaLines = [
+      config.animeTitle ? `🎬 الأنمي: ${config.animeTitle}${config.englishTitle ? ` (${config.englishTitle})` : ''}` : '',
+      config.formatLabel ? `📺 الصيغة: ${config.formatLabel}` : '',
+      config.studioName ? `🏢 الاستوديو: ${config.studioName}` : '',
+      config.releaseDateText ? `📅 موعد العرض: ${config.releaseDateText}` : '',
+    ].filter(Boolean);
+
+    return [
+      `${prefix} ${config.headline || 'إعلان رسمي عن أنمي جديد مع بوستر دعائي!'}`,
+      '',
+      ...metaLines,
+      config.subDetails ? `\n${config.subDetails}` : '',
+      config.sourceNote ? `\n${config.sourceNote}` : '',
+      '',
+      config.ctaText || 'هل أنت متحمس لهذا العمل؟ شاركنا رأيك! 👇',
+      `تابعنا لأحدث أخبار الأنمي: ${socialHandle}`,
+      isBreaking
+        ? '#خبر_عاجل #إعلان_أنمي #أخبار_الأنمي #OtakuFlQma'
+        : '#إعلان_أنمي #أخبار_الأنمي #أنمي_جديد #OtakuFlQma',
     ]
       .filter((l, i, arr) => !(l === '' && arr[i - 1] === ''))
       .join('\n');

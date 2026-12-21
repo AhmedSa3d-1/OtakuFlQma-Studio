@@ -391,7 +391,14 @@ export type EmojiHintType = 'none' | 'year' | 'studio' | 'genre' | 'custom';
 
 export type QuickTriviaStyle = 'trivia' | 'quote';
 
-export type ExtendedAnimePostKind = 'hidden_gems' | 'three_point_summary';
+export type ExtendedAnimePostKind =
+  | 'hidden_gems'
+  | 'three_point_summary'
+  | 'anime_announcement';
+
+export type AnnouncementUrgencyMode = 'breaking' | 'new';
+
+export type AnnouncementLayoutStyle = 'news_flash' | 'poster_hero' | 'split_alert';
 
 export type RankThreeMetric = 'score' | 'popularity' | 'year' | 'custom';
 
