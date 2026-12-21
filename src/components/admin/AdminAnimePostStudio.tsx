@@ -15,6 +15,7 @@ import {
   Globe,
   Image as ImageIcon,
   Images,
+  Languages,
   Layers,
   ListChecks,
   ListOrdered,
@@ -79,6 +80,9 @@ import { GlobalAnimeSearchBox } from './GlobalAnimeSearchBox';
 import { MultiPlatformCaptionBox } from './MultiPlatformCaptionBox';
 import { StudioPresetsQueuePanel } from './StudioPresetsQueuePanel';
 import { StudioStyleControls } from './StudioStyleControls';
+import { fetchFreeAnimeNews, type LiveAnimeNewsItem } from '../../utils/freeAnimeNews';
+import { translateAnimeMetadataWithGemini } from '../../utils/api';
+import { translateTextToArabicFree } from '../../utils/freeTranslate';
 import { useStudioAnimeCatalog } from './useStudioAnimeCatalog';
 import { useStudioUndoHistory } from '../../hooks/useStudioUndoHistory';
 import {
@@ -457,18 +461,10 @@ export function AdminAnimePostStudio({
   const annPosterInputRef = useRef<HTMLInputElement | null>(null);
 
   // Live Anime News RSS state
-  const [liveNewsItems, setLiveNewsItems] = useState<
-    Array<{
-      title: string;
-      summary: string;
-      link: string;
-      publishedAt: string;
-      category: string;
-      source: string;
-    }>
-  >([]);
+  const [liveNewsItems, setLiveNewsItems] = useState<LiveAnimeNewsItem[]>([]);
   const [liveNewsLoading, setLiveNewsLoading] = useState(false);
   const [liveNewsLoaded, setLiveNewsLoaded] = useState(false);
+  const [translatingAnnField, setTranslatingAnnField] = useState<'headline' | 'details' | 'both' | null>(null);
 
   // Preview state
   const [rendering, setRendering] = useState(false);
@@ -477,28 +473,90 @@ export function AdminAnimePostStudio({
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [sharing, setSharing] = useState(false);
 
+  const translateStringToArabic = useCallback(
+    async (text: string, kind: 'title' | 'synopsis'): Promise<string> => {
+      const trimmed = text.trim();
+      if (!trimmed) throw new Error('النص فارغ ولا يمكن ترجمته.');
+      try {
+        const res = await translateAnimeMetadataWithGemini(
+          token,
+          kind === 'title'
+            ? { title: trimmed, target: 'title' }
+            : { description: trimmed, target: 'synopsis' }
+        );
+        const translated = kind === 'title' ? res.arabicTitle : res.arabicSynopsis;
+        if (translated && translated.trim()) {
+          return translated.trim();
+        }
+      } catch {
+        // Fall back to direct browser translation so quick studio headline translation always works.
+      }
+      const fallback = await translateTextToArabicFree(trimmed, {
+        requireMinimumArabic: false,
+      });
+      return fallback.translated;
+    },
+    [token]
+  );
+
+  const handleTranslateAnnField = useCallback(
+    async (
+      mode: 'headline' | 'details' | 'both',
+      overrides?: { headline?: string; details?: string }
+    ) => {
+      const headlineSrc = (overrides?.headline ?? annHeadline).trim();
+      const detailsSrc = (overrides?.details ?? annDetails).trim();
+
+      if (mode === 'headline' && !headlineSrc) {
+        onToast('error', 'اكتب عنوان الخبر الرئيسي أولاً لترجمته.');
+        return;
+      }
+      if (mode === 'details' && !detailsSrc) {
+        onToast('error', 'اكتب تفاصيل الخبر أولاً لترجمتها.');
+        return;
+      }
+      if (mode === 'both' && !headlineSrc && !detailsSrc) {
+        onToast('error', 'لا يوجد نص خبر لترجمته.');
+        return;
+      }
+
+      setTranslatingAnnField(mode);
+      try {
+        if ((mode === 'headline' || mode === 'both') && headlineSrc) {
+          const translatedHeadline = await translateStringToArabic(headlineSrc, 'title');
+          setAnnHeadline(translatedHeadline);
+        }
+        if ((mode === 'details' || mode === 'both') && detailsSrc) {
+          const translatedDetails = await translateStringToArabic(detailsSrc, 'synopsis');
+          setAnnDetails(translatedDetails);
+        }
+        onToast(
+          'success',
+          mode === 'headline'
+            ? 'تمت ترجمة عنوان الخبر الرئيسي للعربية.'
+            : mode === 'details'
+              ? 'تمت ترجمة تفاصيل الخبر للعربية.'
+              : 'تمت تعبئة وترجمة عنوان وتفاصيل الخبر للعربية.'
+        );
+      } catch (err) {
+        onToast('error', (err as Error).message || 'تعذر ترجمة نص الخبر حالياً.');
+      } finally {
+        setTranslatingAnnField(null);
+      }
+    },
+    [annDetails, annHeadline, onToast, translateStringToArabic]
+  );
+
   const handleFetchLiveNews = useCallback(async () => {
     setLiveNewsLoading(true);
     try {
-      const resp = await fetch('./api/anime-news?limit=12');
-      if (!resp.ok) throw new Error(`تعذر جلب الأخبار (رمز ${resp.status}).`);
-      const data = (await resp.json()) as {
-        items?: Array<{
-          title: string;
-          summary: string;
-          link: string;
-          publishedAt: string;
-          category: string;
-          source: string;
-        }>;
-      };
-      const list = Array.isArray(data.items) ? data.items : [];
+      const { items: list, sourceLabel } = await fetchFreeAnimeNews(12);
       setLiveNewsItems(list);
       setLiveNewsLoaded(true);
       if (list.length === 0) {
         onToast('error', 'لم تتوفر أخبار جديدة حالياً.');
       } else {
-        onToast('success', `تم جلب ${list.length} خبراً مباشراً من Anime News Network.`);
+        onToast('success', `تم جلب ${list.length} خبراً مباشراً من ${sourceLabel}.`);
       }
     } catch (err) {
       onToast('error', (err as Error).message || 'تعذر جلب أخبار الأنمي المباشرة.');
@@ -3333,7 +3391,7 @@ export function AdminAnimePostStudio({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#8A6510] dark:text-[#F2D27A]">
                     <Newspaper className="h-4 w-4" />
-                    <span>أحدث أخبار الأنمي المباشرة (ANN RSS)</span>
+                    <span>أحدث أخبار الأنمي المباشرة (MAL / Anime Corner)</span>
                   </div>
                   <button
                     type="button"
@@ -3376,22 +3434,50 @@ export function AdminAnimePostStudio({
                             </p>
                           </div>
                         </div>
-                        <div className="mt-2 flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAnnHeadline(news.title);
-                              setAnnDetails(news.summary || news.title);
-                              setAnnSource(`المصدر: ${news.source || 'Anime News Network'}`);
-                              setAnnDateLabel(news.publishedAt ? news.publishedAt.slice(0, 10) : 'اليوم');
-                              setAnnUrgencyMode('breaking');
-                              onToast('success', 'تمت تعبئة تفاصيل الخبر — يمكنك ترجمته أو إضافة بوستر الأنمي.');
-                            }}
-                            className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-2.5 text-[10px] font-extrabold text-[#8A6510] hover:bg-[#D4AF37]/25 dark:text-[#F2D27A]"
-                          >
-                            <Sparkles className="h-3 w-3" />
-                            <span>استخدام هذا الخبر</span>
-                          </button>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAnnHeadline(news.title);
+                                setAnnDetails(news.summary || news.title);
+                                setAnnSource(`المصدر: ${news.source || 'MyAnimeList'}`);
+                                setAnnDateLabel(news.publishedAt ? news.publishedAt.slice(0, 10) : 'اليوم');
+                                setAnnUrgencyMode('breaking');
+                                if (news.imageUrl && !annPosterUrl.trim()) {
+                                  setAnnPosterUrl(news.imageUrl);
+                                }
+                                onToast('success', 'تمت تعبئة تفاصيل الخبر — يمكنك ترجمته أو تعديل بوستر الأنمي.');
+                              }}
+                              className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-2.5 text-[10px] font-extrabold text-[#8A6510] hover:bg-[#D4AF37]/25 dark:text-[#F2D27A]"
+                            >
+                              <Sparkles className="h-3 w-3" />
+                              <span>استخدام هذا الخبر</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={translatingAnnField !== null}
+                              onClick={() => {
+                                const nextDetails = news.summary || news.title;
+                                setAnnHeadline(news.title);
+                                setAnnDetails(nextDetails);
+                                setAnnSource(`المصدر: ${news.source || 'MyAnimeList'}`);
+                                setAnnDateLabel(news.publishedAt ? news.publishedAt.slice(0, 10) : 'اليوم');
+                                setAnnUrgencyMode('breaking');
+                                if (news.imageUrl && !annPosterUrl.trim()) {
+                                  setAnnPosterUrl(news.imageUrl);
+                                }
+                                void handleTranslateAnnField('both', {
+                                  headline: news.title,
+                                  details: nextDetails,
+                                });
+                              }}
+                              className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[#E60066]/45 bg-[#E60066]/10 px-2.5 text-[10px] font-extrabold text-[#C80058] hover:bg-[#E60066]/20 disabled:opacity-60 dark:text-[#FF8AB5]"
+                            >
+                              <Languages className="h-3 w-3" />
+                              <span>استخدام وترجمة للعربية</span>
+                            </button>
+                          </div>
                           {news.link && (
                             <a
                               href={news.link}
@@ -3508,9 +3594,29 @@ export function AdminAnimePostStudio({
 
               {/* Headline */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-[#101318] dark:text-white">
-                  عنوان الخبر الرئيسي
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-[#101318] dark:text-white">
+                    عنوان الخبر الرئيسي
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="translate-ann-headline-btn"
+                    disabled={translatingAnnField !== null || !annHeadline.trim()}
+                    onClick={() => void handleTranslateAnnField('headline')}
+                    className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-[#E60066]/40 bg-[#E60066]/10 px-2.5 py-1 text-[11px] font-bold text-[#C80058] hover:bg-[#E60066]/20 disabled:opacity-50 dark:text-[#FF8AB5]"
+                  >
+                    {translatingAnnField === 'headline' || translatingAnnField === 'both' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Languages className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {translatingAnnField === 'headline' || translatingAnnField === 'both'
+                        ? 'جارٍ ترجمة العنوان...'
+                        : 'ترجمة العنوان للعربية'}
+                    </span>
+                  </button>
+                </div>
                 <input
                   type="text"
                   value={annHeadline}
@@ -3624,10 +3730,30 @@ export function AdminAnimePostStudio({
               </div>
 
               {/* Details */}
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-[#101318] dark:text-white">
-                  تفاصيل الإعلان (ملخص قصير)
-                </label>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-[#101318] dark:text-white">
+                    تفاصيل الإعلان (ملخص قصير)
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="translate-ann-details-btn"
+                    disabled={translatingAnnField !== null || !annDetails.trim()}
+                    onClick={() => void handleTranslateAnnField('details')}
+                    className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/12 px-2.5 py-1 text-[10px] font-bold text-[#8A6510] hover:bg-[#D4AF37]/20 disabled:opacity-50 dark:text-[#F2D27A]"
+                  >
+                    {translatingAnnField === 'details' || translatingAnnField === 'both' ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Languages className="h-3 w-3" />
+                    )}
+                    <span>
+                      {translatingAnnField === 'details' || translatingAnnField === 'both'
+                        ? 'جارٍ ترجمة التفاصيل...'
+                        : 'ترجمة التفاصيل للعربية'}
+                    </span>
+                  </button>
+                </div>
                 <textarea
                   rows={3}
                   value={annDetails}

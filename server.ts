@@ -795,26 +795,47 @@ async function startServer() {
     const rawLimit = Number(req.query.limit);
     const limit = Number.isFinite(rawLimit) ? Math.max(3, Math.min(25, Math.round(rawLimit))) : 15;
 
-    if (animeNewsCache && animeNewsCache.expiresAt > Date.now()) {
-      res.json({ items: animeNewsCache.data.slice(0, limit), cached: true });
+    if (animeNewsCache && animeNewsCache.expiresAt > Date.now() && animeNewsCache.data.length > 0) {
+      res.json({
+        items: animeNewsCache.data.slice(0, limit),
+        source: animeNewsCache.data[0]?.source || 'MyAnimeList',
+        cached: true,
+      });
       return;
     }
 
-    try {
-      const rssRes = await fetch('https://www.animenewsnetwork.com/all/rss.xml?ann-edition=w', {
-        headers: {
-          'User-Agent': 'OtakuFlQmaStudio/1.0',
-          Accept: 'application/rss+xml, application/xml, text/xml',
-        },
-        signal: AbortSignal.timeout(9000),
-      });
-      if (!rssRes.ok) {
-        res.status(502).json({ items: [], error: 'News feed unavailable' });
-        return;
-      }
+    const newsSources = [
+      {
+        url: 'https://myanimelist.net/rss/news.xml',
+        sourceName: 'MyAnimeList',
+        defaultCategory: 'Anime News',
+      },
+      {
+        url: 'https://animecorner.me/feed/',
+        sourceName: 'Anime Corner',
+        defaultCategory: 'Anime News',
+      },
+      {
+        url: 'https://www.animenewsnetwork.com/all/rss.xml?ann-edition=w',
+        sourceName: 'Anime News Network',
+        defaultCategory: 'Anime',
+      },
+      {
+        url: 'https://news.google.com/rss/search?q=anime+announcement+OR+trailer&hl=en-US&gl=US&ceid=US:en',
+        sourceName: 'Google News',
+        defaultCategory: 'Anime',
+      },
+    ];
 
-      const xml = await rssRes.text();
-      const itemBlocks = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
+    const parseRssXmlItems = (
+      xml: string,
+      sourceName: string,
+      defaultCategory: string
+    ): Array<Record<string, string>> => {
+      if (!xml || /Security check - Anime News Network|cf_chl_opt/i.test(xml)) {
+        return [];
+      }
+      const itemBlocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
       const parsed: Array<Record<string, string>> = [];
 
       for (const block of itemBlocks) {
@@ -823,33 +844,71 @@ async function startServer() {
         const descM = block.match(/<description>([\s\S]*?)<\/description>/i);
         const pubM = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
         const catM = block.match(/<category>([\s\S]*?)<\/category>/i);
+        const thumbTagM = block.match(/<media:thumbnail[^>]*>([\s\S]*?)<\/media:thumbnail>/i);
+        const thumbAttrM = block.match(/<media:(?:thumbnail|content)[^>]+url=["']([^"']+)["']/i);
+        const encAttrM = block.match(/<enclosure[^>]+url=["']([^"']+)["']/i);
 
         const title = decodeHtmlEntities(titleM?.[1] || '');
         const link = decodeHtmlEntities(linkM?.[1] || '');
-        const summary = decodeHtmlEntities(descM?.[1] || '').slice(0, 260);
+        const rawSummary = decodeHtmlEntities(descM?.[1] || '');
+        const summary = rawSummary.slice(0, 260);
         const publishedAt = decodeHtmlEntities(pubM?.[1] || '');
-        const category = decodeHtmlEntities(catM?.[1] || 'Anime');
+        const category = decodeHtmlEntities(catM?.[1] || defaultCategory) || defaultCategory;
 
-        if (!title || !link.startsWith('https://')) continue;
-        parsed.push({
+        const rawImage =
+          decodeHtmlEntities(thumbAttrM?.[1] || '') ||
+          decodeHtmlEntities(thumbTagM?.[1] || '') ||
+          decodeHtmlEntities(encAttrM?.[1] || '');
+        const imageUrl = /^https?:\/\//i.test(rawImage) ? rawImage : '';
+
+        if (!title || !/^https?:\/\//i.test(link)) continue;
+        const entry: Record<string, string> = {
           title,
           summary,
           link,
           publishedAt,
           category,
-          source: 'Anime News Network',
-        });
+          source: sourceName,
+        };
+        if (imageUrl) entry.imageUrl = imageUrl;
+        parsed.push(entry);
         if (parsed.length >= 25) break;
       }
 
-      animeNewsCache = {
-        data: parsed,
-        expiresAt: Date.now() + 20 * 60 * 1000,
-      };
-      res.json({ items: parsed.slice(0, limit), cached: false });
-    } catch {
-      res.status(502).json({ items: [], error: 'Failed to load anime news feed' });
+      return parsed;
+    };
+
+    for (const feed of newsSources) {
+      try {
+        const rssRes = await fetch(feed.url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; OtakuFlQmaStudio/1.0)',
+            Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+          },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!rssRes.ok) continue;
+
+        const xml = await rssRes.text();
+        const parsed = parseRssXmlItems(xml, feed.sourceName, feed.defaultCategory);
+        if (parsed.length === 0) continue;
+
+        animeNewsCache = {
+          data: parsed,
+          expiresAt: Date.now() + 20 * 60 * 1000,
+        };
+        res.json({
+          items: parsed.slice(0, limit),
+          source: feed.sourceName,
+          cached: false,
+        });
+        return;
+      } catch {
+        // try next source
+      }
     }
+
+    res.status(502).json({ items: [], error: 'Failed to load anime news feeds' });
   });
 
   // =========================================================================
