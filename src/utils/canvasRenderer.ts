@@ -236,13 +236,19 @@ const OFFICIAL_LOGO_URL =
 function paintBrandHeader(
   ctx: CanvasRenderingContext2D,
   width: number,
-  logoImg: HTMLImageElement | null
+  logoImg: HTMLImageElement | null,
+  logoScale = 1
 ): number {
-  if (logoImg) {
-    const targetH = 108;
-    const targetW = Math.min(320, (logoImg.width / logoImg.height) * targetH);
-    ctx.drawImage(logoImg, (width - targetW) / 2, 48, targetW, targetH);
-    return 172;
+  const safeScale = Math.max(0.6, Math.min(1.8, logoScale));
+  if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+    const maxH = 148 * safeScale;
+    const maxW = 400 * safeScale;
+    const scale = Math.min(maxW / logoImg.width, maxH / logoImg.height);
+    const targetW = logoImg.width * scale;
+    const targetH = logoImg.height * scale;
+    const topY = 36;
+    ctx.drawImage(logoImg, (width - targetW) / 2, topY, targetW, targetH);
+    return topY + targetH + 18;
   }
 
   ctx.textAlign = 'center';
@@ -812,7 +818,7 @@ export async function renderDayScheduleCanvas(
 
   // Load brand logo before creating canvas so dynamic height accounts for exact header size
   const logoImg = await loadImageSmart(options.customLogoUrl || OFFICIAL_LOGO_URL);
-  const estimatedHeaderBottomY = logoImg ? 172 : 134;
+  const estimatedHeaderBottomY = logoImg ? 202 : 134;
   const topSafeArea = estimatedHeaderBottomY + (isStory ? 160 : 138);
   const bottomSafeArea = isStory ? 200 : 148;
   const horizontalPadding = 58;

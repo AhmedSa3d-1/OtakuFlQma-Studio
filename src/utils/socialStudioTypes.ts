@@ -37,6 +37,11 @@ export interface StudioStyleConfig {
   cardRadius: number; // 0..40
   showLogo: boolean;
   logoPosition: StudioLogoPosition;
+  logoScale?: number; // 0.6..1.8
+  imageZoom?: number; // 1.0..2.2
+  imageOffsetX?: number; // -100..100
+  imageOffsetY?: number; // -100..100
+  scrimOpacity?: number; // 0.2..1.0
   showFooter: boolean;
 }
 
@@ -177,6 +182,11 @@ export const DEFAULT_STUDIO_STYLE: StudioStyleConfig = {
   cardRadius: 18,
   showLogo: true,
   logoPosition: 'top_center',
+  logoScale: 1.0,
+  imageZoom: 1.0,
+  imageOffsetX: 0,
+  imageOffsetY: 0,
+  scrimOpacity: 0.8,
   showFooter: true,
 };
 

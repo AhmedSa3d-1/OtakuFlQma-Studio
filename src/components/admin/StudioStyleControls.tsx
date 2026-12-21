@@ -3,9 +3,11 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   Palette,
+  Redo2,
   RotateCcw,
   SlidersHorizontal,
   Trash2,
+  Undo2,
   Upload,
 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
@@ -38,6 +40,10 @@ interface StudioStyleControlsProps {
   exportSlot?: ReactNode;
   activeTab?: StudioControlTab;
   onTabChange?: (tab: StudioControlTab) => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 const FONT_OPTIONS: Array<{ id: StudioFontPreset; label: string }> = [
@@ -107,6 +113,10 @@ export function StudioStyleControls({
   exportSlot,
   activeTab: controlledTab,
   onTabChange,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
 }: StudioStyleControlsProps) {
   const [internalTab, setInternalTab] = useState<StudioControlTab>('content');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -148,32 +158,59 @@ export function StudioStyleControls({
 
   return (
     <div className="space-y-4">
-      {/* 3-Tab Segmented Control */}
-      <div
-        role="tablist"
-        aria-label="أقسام التحكم في الاستوديو"
-        className="flex items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-[#101318]/10 bg-[#F2F4F8] p-1 md:grid md:grid-cols-3 md:overflow-visible dark:border-white/10 dark:bg-[#101318]"
-      >
-        {CONTROL_TABS.map(({ id, label, Icon }) => {
-          const active = currentTab === id;
-          return (
+      {/* 3-Tab Segmented Control + Optional Undo/Redo */}
+      <div className="flex items-center gap-1.5">
+        <div
+          role="tablist"
+          aria-label="أقسام التحكم في الاستوديو"
+          className="flex flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-[#101318]/10 bg-[#F2F4F8] p-1 md:grid md:grid-cols-3 md:overflow-visible dark:border-white/10 dark:bg-[#101318]"
+        >
+          {CONTROL_TABS.map(({ id, label, Icon }) => {
+            const active = currentTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(id)}
+                className={`inline-flex min-h-[42px] md:min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 md:px-2 py-2 md:py-1.5 text-xs md:text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#E60066] text-white shadow-sm'
+                    : 'text-[#434956] hover:bg-white/70 hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/[0.06] dark:hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {(onUndo || onRedo) && (
+          <div className="flex shrink-0 items-center gap-1 rounded-xl border border-[#101318]/10 bg-[#F2F4F8] p-1 dark:border-white/10 dark:bg-[#101318]">
             <button
-              key={id}
               type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(id)}
-              className={`inline-flex min-h-[42px] md:min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 md:px-2 py-2 md:py-1.5 text-xs md:text-[11px] font-bold transition-colors whitespace-nowrap ${
-                active
-                  ? 'bg-[#E60066] text-white shadow-sm'
-                  : 'text-[#434956] hover:bg-white/70 hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/[0.06] dark:hover:text-white'
-              }`}
+              disabled={!canUndo}
+              onClick={onUndo}
+              title="تراجع (Ctrl+Z)"
+              aria-label="تراجع"
+              className="inline-flex h-[42px] w-[40px] md:h-[38px] md:w-[36px] items-center justify-center rounded-lg bg-white text-[#101318] transition-colors hover:bg-[#E60066] hover:text-white disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-[#101318] dark:bg-[#181B22] dark:text-white dark:disabled:hover:bg-[#181B22]"
             >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span>{label}</span>
+              <Undo2 className="h-4 w-4" />
             </button>
-          );
-        })}
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={onRedo}
+              title="إعادة (Ctrl+Shift+Z)"
+              aria-label="إعادة"
+              className="inline-flex h-[42px] w-[40px] md:h-[38px] md:w-[36px] items-center justify-center rounded-lg bg-white text-[#101318] transition-colors hover:bg-[#E60066] hover:text-white disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-[#101318] dark:bg-[#181B22] dark:text-white dark:disabled:hover:bg-[#181B22]"
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Tab 1: Content */}
@@ -479,6 +516,153 @@ export function StudioStyleControls({
               value={style.overlayOpacity}
               onChange={(e) =>
                 onStyleChange({ ...style, overlayOpacity: Number(e.target.value) })
+              }
+              className="w-full accent-[#E60066]"
+            />
+          </div>
+        </div>
+
+        {/* Logo Scale + Focal Crop/Pan + Text Scrim Darkness */}
+        <div className="space-y-3 rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-3 dark:border-white/10 dark:bg-[#101318]">
+          {/* Logo Scale */}
+          <div>
+            <div className="mb-1 flex items-center justify-between text-[11px] font-bold">
+              <span>حجم اللوجو (يطبق على كل القوالب)</span>
+              <span className="font-mono-nums text-[#E60066]">
+                {Math.round((style.logoScale ?? 1) * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.6}
+              max={1.8}
+              step={0.05}
+              disabled={!style.showLogo}
+              value={style.logoScale ?? 1}
+              onChange={(e) =>
+                onStyleChange({ ...style, logoScale: Number(e.target.value) })
+              }
+              className="w-full accent-[#E60066] disabled:opacity-40"
+            />
+            <div className="mt-1.5 grid grid-cols-4 gap-1">
+              {[
+                { label: 'صغير', value: 0.8 },
+                { label: 'عادي', value: 1.0 },
+                { label: 'كبير', value: 1.3 },
+                { label: 'ضخم', value: 1.6 },
+              ].map((preset) => {
+                const active = Math.abs((style.logoScale ?? 1) - preset.value) < 0.04;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={!style.showLogo}
+                    onClick={() => onStyleChange({ ...style, logoScale: preset.value })}
+                    className={`min-h-[38px] md:min-h-[30px] rounded-md border text-[11px] font-bold transition-colors disabled:opacity-40 ${
+                      active
+                        ? 'border-[#E60066] bg-[#E60066] text-white'
+                        : 'border-[#101318]/12 bg-white text-[#434956] dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Focal Crop & Pan */}
+          <div className="space-y-2 border-t border-[#101318]/10 pt-2.5 dark:border-white/10">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-[#101318] dark:text-white">
+                تحريك وتكبير الصورة داخل الإطار
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onStyleChange({
+                    ...style,
+                    imageZoom: 1,
+                    imageOffsetX: 0,
+                    imageOffsetY: 0,
+                  })
+                }
+                className="text-[10px] font-bold text-[#E60066] hover:underline"
+              >
+                ضبط تلقائي
+              </button>
+            </div>
+            <div>
+              <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold text-[#434956] dark:text-[#BEBBB5]">
+                <span>تكبير الصورة (Zoom)</span>
+                <span className="font-mono-nums">{Math.round((style.imageZoom ?? 1) * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={2.2}
+                step={0.05}
+                value={style.imageZoom ?? 1}
+                onChange={(e) =>
+                  onStyleChange({ ...style, imageZoom: Number(e.target.value) })
+                }
+                className="w-full accent-[#D4AF37]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold text-[#434956] dark:text-[#BEBBB5]">
+                  <span>أفقي (يسار/يمين)</span>
+                  <span className="font-mono-nums">{style.imageOffsetX ?? 0}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={-100}
+                  max={100}
+                  step={2}
+                  value={style.imageOffsetX ?? 0}
+                  onChange={(e) =>
+                    onStyleChange({ ...style, imageOffsetX: Number(e.target.value) })
+                  }
+                  className="w-full accent-[#D4AF37]"
+                />
+              </div>
+              <div>
+                <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold text-[#434956] dark:text-[#BEBBB5]">
+                  <span>رأسي (أعلى/أسفل)</span>
+                  <span className="font-mono-nums">{style.imageOffsetY ?? 0}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={-100}
+                  max={100}
+                  step={2}
+                  value={style.imageOffsetY ?? 0}
+                  onChange={(e) =>
+                    onStyleChange({ ...style, imageOffsetY: Number(e.target.value) })
+                  }
+                  className="w-full accent-[#D4AF37]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Scrim Darkness behind text */}
+          <div className="border-t border-[#101318]/10 pt-2.5 dark:border-white/10">
+            <div className="mb-1 flex items-center justify-between text-[11px] font-bold">
+              <span>غمقان التعتيم خلف النصوص</span>
+              <span className="font-mono-nums">
+                {Math.round((style.scrimOpacity ?? 0.8) * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.2}
+              max={1}
+              step={0.05}
+              value={style.scrimOpacity ?? 0.8}
+              onChange={(e) =>
+                onStyleChange({ ...style, scrimOpacity: Number(e.target.value) })
               }
               className="w-full accent-[#E60066]"
             />

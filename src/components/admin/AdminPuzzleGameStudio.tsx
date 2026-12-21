@@ -74,7 +74,9 @@ import {
 import type { SeasonOption } from '../../utils/season';
 import { createZipBlob, triggerBlobDownload } from '../../utils/zipBuilder';
 import { StudioPresetsQueuePanel } from './StudioPresetsQueuePanel';
+import { MultiPlatformCaptionBox } from './MultiPlatformCaptionBox';
 import { StudioStyleControls } from './StudioStyleControls';
+import { useStudioUndoHistory } from '../../hooks/useStudioUndoHistory';
 import { useStudioAnimeCatalog } from './useStudioAnimeCatalog';
 
 interface AdminPuzzleGameStudioProps {
@@ -307,6 +309,7 @@ export function AdminPuzzleGameStudio({
   const [zipExporting, setZipExporting] = useState(false);
   const [renderedPair, setRenderedPair] = useState<PairedPuzzleRenderResult | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const styleHistory = useStudioUndoHistory(style, setStyle, { limit: 25 });
 
   const activeSeasonLabelAr =
     seasonMode === 'all' ? 'مختارات كل المواسم' : selectedSeason?.labelAr || seasonKey;
@@ -1234,6 +1237,10 @@ export function AdminPuzzleGameStudio({
             socialHandle={socialHandle}
             onSocialHandleChange={setSocialHandle}
             onError={(msg) => onToast('error', msg)}
+            canUndo={styleHistory.canUndo}
+            canRedo={styleHistory.canRedo}
+            onUndo={styleHistory.undo}
+            onRedo={styleHistory.redo}
             contentSlot={
               <div className="space-y-4">
           {/* New Game 1: Silhouette / Crop Zoom */}
@@ -2633,24 +2640,13 @@ export function AdminPuzzleGameStudio({
             </div>
 
             {captionText && (
-              <div className="rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-3 dark:border-white/10 dark:bg-[#101318]">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#9A721E] dark:text-[#F2D27A]">
-                    نص التفاعل والهاشتاجات
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyCaption}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-[#E60066] hover:bg-[#E60066]/10"
-                  >
-                    {copiedCaption ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copiedCaption ? 'تم النسخ' : 'نسخ النص'}</span>
-                  </button>
-                </div>
-                <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-[#434956] dark:text-[#D4D2CD]">
-                  {captionText}
-                </pre>
-              </div>
+              <MultiPlatformCaptionBox
+                baseCaption={captionText}
+                headline="تحدي ألغاز الأنمي"
+                kindLabel="ألغاز وتحديات أنمي"
+                socialHandle={socialHandle}
+                onToast={(_k, m) => onToast(_k === 'error' ? 'error' : 'success', m)}
+              />
             )}
           </div>
 

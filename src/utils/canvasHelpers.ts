@@ -215,6 +215,48 @@ export function drawImageCoverTop(
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
+export function drawImageCoverFocal(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  style?: Partial<StudioStyleConfig>,
+  defaultYBias = 0.16
+): void {
+  const zoom = Math.max(1, Math.min(2.2, style?.imageZoom ?? 1));
+  const offsetX = Math.max(-100, Math.min(100, style?.imageOffsetX ?? 0));
+  const offsetY = Math.max(-100, Math.min(100, style?.imageOffsetY ?? 0));
+
+  const imgRatio = img.width / img.height;
+  const targetRatio = dw / dh;
+
+  let baseSw = img.width;
+  let baseSh = img.height;
+  if (imgRatio > targetRatio) {
+    baseSw = img.height * targetRatio;
+  } else {
+    baseSh = img.width / targetRatio;
+  }
+
+  const sw = baseSw / zoom;
+  const sh = baseSh / zoom;
+  const maxShiftX = Math.max(0, img.width - sw);
+  const maxShiftY = Math.max(0, img.height - sh);
+
+  const fx = 0.5 + offsetX / 200; // 0..1
+  const fy =
+    offsetY === 0
+      ? Math.max(0, Math.min(1, defaultYBias))
+      : Math.max(0, Math.min(1, 0.5 + offsetY / 200));
+
+  const sx = Math.max(0, Math.min(maxShiftX, maxShiftX * fx));
+  const sy = Math.max(0, Math.min(maxShiftY, maxShiftY * fy));
+
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
 export function measureVisualWidth(ctx: CanvasRenderingContext2D, text: string): number {
   const m = ctx.measureText(text);
   const bboxW =
@@ -440,11 +482,15 @@ export async function drawStudioBrandHeader(
   const logoPosition: StudioLogoPosition = style?.logoPosition ?? 'top_center';
   const fontFamily = getDisplayFontForPreset(style?.fontPreset);
 
+  const logoScale = Math.max(0.6, Math.min(1.8, style?.logoScale ?? 1));
   const logoImg = await loadImageSmart(customLogoUrl || OFFICIAL_LOGO_URL);
-  if (logoImg) {
-    const targetH = compact ? 80 : 94;
-    const topY = compact ? 38 : 44;
-    const targetW = Math.min(compact ? 240 : 290, (logoImg.width / logoImg.height) * targetH);
+  if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+    const maxH = (compact ? 116 : 138) * logoScale;
+    const maxW = (compact ? 320 : 380) * logoScale;
+    const scale = Math.min(maxW / logoImg.width, maxH / logoImg.height);
+    const targetW = logoImg.width * scale;
+    const targetH = logoImg.height * scale;
+    const topY = Math.max(12, compact ? 26 : 32);
     const drawX =
       logoPosition === 'top_right'
         ? width - targetW - 56
@@ -456,18 +502,18 @@ export async function drawStudioBrandHeader(
   }
 
   ctx.textBaseline = 'middle';
-  ctx.font = `800 ${compact ? 30 : 34}px ${fontFamily}`;
+  ctx.font = `800 ${compact ? 36 : 42}px ${fontFamily}`;
   ctx.fillStyle = '#F5F5F5';
   const anchorX =
     logoPosition === 'top_right'
-      ? width - 150
+      ? width - 165
       : logoPosition === 'top_left'
-        ? 150
+        ? 165
         : width / 2;
   fillTextCenteredExact(ctx, 'OtakuFlQma', anchorX, compact ? 66 : 74);
 
-  const ruleW = 140;
-  const ruleY = compact ? 92 : 102;
+  const ruleW = 160;
+  const ruleY = compact ? 96 : 108;
   const grad = ctx.createLinearGradient(anchorX - ruleW / 2, ruleY, anchorX + ruleW / 2, ruleY);
   grad.addColorStop(0, '#D4AF65');
   grad.addColorStop(0.5, style?.accentHex || '#E60066');
@@ -475,7 +521,7 @@ export async function drawStudioBrandHeader(
   ctx.fillStyle = grad;
   ctx.fillRect(anchorX - ruleW / 2, ruleY, ruleW, 3);
 
-  return compact ? 116 : 128;
+  return compact ? 120 : 134;
 }
 
 export function drawStudioFooter(

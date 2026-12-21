@@ -24,11 +24,13 @@ import {
   Minimize2,
   Newspaper,
   Plus,
+  Quote,
   RefreshCw,
   Scan,
   Search,
   Share2,
   Sparkles,
+  SplitSquareHorizontal,
   Swords,
   Trash2,
   Upload,
@@ -73,9 +75,17 @@ import {
 } from '../../utils/socialStudioTypes';
 import { WEEKDAY_LABELS_AR, type SeasonOption } from '../../utils/season';
 import { createZipBlob, triggerBlobDownload, type ZipEntryInput } from '../../utils/zipBuilder';
+import { GlobalAnimeSearchBox } from './GlobalAnimeSearchBox';
+import { MultiPlatformCaptionBox } from './MultiPlatformCaptionBox';
 import { StudioPresetsQueuePanel } from './StudioPresetsQueuePanel';
 import { StudioStyleControls } from './StudioStyleControls';
 import { useStudioAnimeCatalog } from './useStudioAnimeCatalog';
+import { useStudioUndoHistory } from '../../hooks/useStudioUndoHistory';
+import {
+  renderAnimeQuoteCanvas,
+  renderBeforeAfterForecastCanvas,
+  renderEpisodeAlertCanvas,
+} from '../../utils/editorialTemplatesRenderer';
 
 interface AdminAnimePostStudioProps {
   seasons: SeasonOption[];
@@ -85,7 +95,22 @@ interface AdminAnimePostStudioProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-type StudioTemplateTab = AnimePostTemplateKind | 'day_schedule' | ExtendedAnimePostKind;
+type StudioTemplateTab =
+  | AnimePostTemplateKind
+  | 'day_schedule'
+  | ExtendedAnimePostKind
+  | 'anime_quote'
+  | 'episode_alert'
+  | 'before_after_forecast';
+
+function isStandaloneEditorialTab(tab: StudioTemplateTab): boolean {
+  return (
+    tab === 'anime_announcement' ||
+    tab === 'anime_quote' ||
+    tab === 'episode_alert' ||
+    tab === 'before_after_forecast'
+  );
+}
 
 function isExtendedPostTab(tab: StudioTemplateTab): tab is ExtendedAnimePostKind {
   return (
@@ -96,8 +121,11 @@ function isExtendedPostTab(tab: StudioTemplateTab): tab is ExtendedAnimePostKind
 }
 
 const TEMPLATE_TABS: Array<{ id: StudioTemplateTab; label: string; Icon: typeof Sparkles }> = [
-  { id: 'spotlight', label: 'أنمي مميز / خبر', Icon: Sparkles },
   { id: 'anime_announcement', label: 'خبر / إعلان عاجل', Icon: Megaphone },
+  { id: 'anime_quote', label: 'اقتباس أنمي', Icon: Quote },
+  { id: 'episode_alert', label: 'موعد / تأجيل حلقة', Icon: CalendarClock },
+  { id: 'before_after_forecast', label: 'قبل وبعد / توقعات', Icon: SplitSquareHorizontal },
+  { id: 'spotlight', label: 'أنمي مميز / خبر', Icon: Sparkles },
   { id: 'hidden_gems', label: 'جواهر مخفية', Icon: Gem },
   { id: 'three_point_summary', label: 'ملخص 3 نقاط', Icon: ListChecks },
   { id: 'ranked_list', label: 'قائمة مرقمة', Icon: ListOrdered },
@@ -363,6 +391,47 @@ export function AdminAnimePostStudio({
   ]);
   const [tpsVerdict, setTpsVerdict] = useState('الخلاصة: يستحق المشاهدة وبقوة ⭐');
   const [tpsShowMeta, setTpsShowMeta] = useState(true);
+
+  // New Editorial Template 1: Anime Quote
+  const [quoteText, setQuoteText] = useState('أحياناً نضطر للتضحية بأكثر ما نحب لنحمي من تبقى.');
+  const [quoteCharName, setQuoteCharName] = useState('إيرين ييغر');
+  const [quoteAnimeTitle, setQuoteAnimeTitle] = useState('');
+  const [quoteEpisodeLabel, setQuoteEpisodeLabel] = useState('');
+  const [quoteImageUrl, setQuoteImageUrl] = useState('');
+
+  // New Editorial Template 2: Episode Release / Delay Alert
+  const [epAlertMode, setEpAlertMode] = useState<'release' | 'delay'>('delay');
+  const [epAlertAnimeTitle, setEpAlertAnimeTitle] = useState('');
+  const [epAlertEnglishTitle, setEpAlertEnglishTitle] = useState('');
+  const [epAlertNumber, setEpAlertNumber] = useState('الحلقة 12');
+  const [epAlertHeadline, setEpAlertHeadline] = useState('تأجيل رسمي للحلقة القادمة');
+  const [epAlertPrevDate, setEpAlertPrevDate] = useState('الأحد 22 ديسمبر');
+  const [epAlertPrimaryDate, setEpAlertPrimaryDate] = useState('الأحد 29 ديسمبر');
+  const [epAlertAirTime, setEpAlertAirTime] = useState('الساعة 6:00 مساءً');
+  const [epAlertNote, setEpAlertNote] = useState('بسبب ظروف إنتاجية خاصة حسب إعلان الاستوديو الرسمي.');
+  const [epAlertSource, setEpAlertSource] = useState('الحساب الرسمي للأنمي');
+  const [epAlertCta, setEpAlertCta] = useState('هل أنت متحمس للحلقة رغم التأجيل؟');
+  const [epAlertImageUrl, setEpAlertImageUrl] = useState('');
+
+  // New Editorial Template 3: Before/After OR Next Episode Forecast
+  const [bafMode, setBafMode] = useState<'before_after' | 'forecast'>('forecast');
+  const [bafBadge, setBafBadge] = useState('توقعات الحلقة القادمة');
+  const [bafHeadline, setBafHeadline] = useState('ماذا سيحدث في الحلقة القادمة؟');
+  const [bafAnimeTitle, setBafAnimeTitle] = useState('');
+  const [bafBeforeLabel, setBafBeforeLabel] = useState('قبل');
+  const [bafAfterLabel, setBafAfterLabel] = useState('بعد');
+  const [bafBeforeText, setBafBeforeText] = useState('الموسم الأول / البداية');
+  const [bafAfterText, setBafAfterText] = useState('التطور الحالي الأسطوري');
+  const [bafBeforeImg, setBafBeforeImg] = useState('');
+  const [bafAfterImg, setBafAfterImg] = useState('');
+  const [bafPoints, setBafPoints] = useState<[string, string, string]>([
+    'تصاعد كبير في الأحداث وكشف مفاجئ عن خطة العدو.',
+    'قتال منتظر قد يكون أفضل مشهد في الموسم.',
+    'نهاية مشوقة تمهد لأكبر تحول في القصة.',
+  ]);
+  const [bafCta, setBafCta] = useState('شاركنا توقعك للحلقة القادمة في التعليقات!');
+
+  const styleHistory = useStudioUndoHistory(style, setStyle, { limit: 25 });
 
   // Breaking / New Anime Announcement state
   const [annUrgencyMode, setAnnUrgencyMode] = useState<AnnouncementUrgencyMode>('breaking');
@@ -921,6 +990,71 @@ export function AdminAnimePostStudio({
           socialPlatforms: ['Facebook', 'Instagram', 'Threads'],
         });
       }
+      if (templateTab === 'anime_quote') {
+        return renderAnimeQuoteCanvas({
+          quoteText,
+          characterName: quoteCharName,
+          animeTitle: quoteAnimeTitle,
+          episodeLabel: quoteEpisodeLabel,
+          imageUrl: quoteImageUrl.trim() || null,
+          aspect: targetAspect,
+          theme: style.theme,
+          style,
+          brand: {
+            customLogoUrl,
+            socialHandle,
+            socialPlatforms: ['Facebook', 'Instagram', 'Threads'],
+          },
+        });
+      }
+      if (templateTab === 'episode_alert') {
+        return renderEpisodeAlertCanvas({
+          mode: epAlertMode,
+          animeTitle: epAlertAnimeTitle || 'عنوان الأنمي',
+          englishTitle: epAlertEnglishTitle,
+          episodeNumber: epAlertNumber,
+          headline: epAlertHeadline,
+          previousDate: epAlertPrevDate,
+          primaryDate: epAlertPrimaryDate,
+          airTimeLabel: epAlertAirTime,
+          noteText: epAlertNote,
+          sourceText: epAlertSource,
+          ctaText: epAlertCta,
+          imageUrl: epAlertImageUrl.trim() || null,
+          aspect: targetAspect,
+          theme: style.theme,
+          style,
+          brand: {
+            customLogoUrl,
+            socialHandle,
+            socialPlatforms: ['Facebook', 'Instagram', 'Threads'],
+          },
+        });
+      }
+      if (templateTab === 'before_after_forecast') {
+        return renderBeforeAfterForecastCanvas({
+          mode: bafMode,
+          badgeText: bafBadge,
+          headline: bafHeadline,
+          animeTitle: bafAnimeTitle,
+          beforeLabel: bafBeforeLabel,
+          afterLabel: bafAfterLabel,
+          beforeText: bafBeforeText,
+          afterText: bafAfterText,
+          beforeImageUrl: bafBeforeImg.trim() || null,
+          afterImageUrl: bafAfterImg.trim() || null,
+          predictionPoints: bafPoints,
+          ctaText: bafCta,
+          aspect: targetAspect,
+          theme: style.theme,
+          style,
+          brand: {
+            customLogoUrl,
+            socialHandle,
+            socialPlatforms: ['Facebook', 'Instagram', 'Threads'],
+          },
+        });
+      }
       const cfg = buildPostConfig(targetAspect);
       if (!cfg) return null;
       return renderAnimePostCanvas(cfg, {
@@ -961,6 +1095,35 @@ export function AdminAnimePostStudio({
       alertLabel,
       episodeLabel,
       countdownText,
+      quoteText,
+      quoteCharName,
+      quoteAnimeTitle,
+      quoteEpisodeLabel,
+      quoteImageUrl,
+      epAlertMode,
+      epAlertAnimeTitle,
+      epAlertEnglishTitle,
+      epAlertNumber,
+      epAlertHeadline,
+      epAlertPrevDate,
+      epAlertPrimaryDate,
+      epAlertAirTime,
+      epAlertNote,
+      epAlertSource,
+      epAlertCta,
+      epAlertImageUrl,
+      bafMode,
+      bafBadge,
+      bafHeadline,
+      bafAnimeTitle,
+      bafBeforeLabel,
+      bafAfterLabel,
+      bafBeforeText,
+      bafAfterText,
+      bafBeforeImg,
+      bafAfterImg,
+      bafPoints,
+      bafCta,
     ]
   );
 
@@ -979,7 +1142,7 @@ export function AdminAnimePostStudio({
   }, [aspect, renderForAspect, onToast]);
 
   useEffect(() => {
-    if (templateTab !== 'anime_announcement' && (loadingSeason || items.length === 0)) return;
+    if (!isStandaloneEditorialTab(templateTab) && (loadingSeason || items.length === 0)) return;
     const t = window.setTimeout(() => {
       void handleGenerate();
     }, 220);
@@ -987,6 +1150,53 @@ export function AdminAnimePostStudio({
   }, [templateTab, loadingSeason, items.length, handleGenerate]);
 
   const captionText = useMemo(() => {
+    if (templateTab === 'anime_quote') {
+      return [
+        `« ${quoteText.trim()} »`,
+        `— ${quoteCharName.trim()} (${quoteAnimeTitle.trim()}${quoteEpisodeLabel.trim() ? ` · ${quoteEpisodeLabel.trim()}` : ''})`,
+        '',
+        'هل تتفق مع هذا الاقتباس؟ شاركنا اقتباسك المفضل!',
+        `${socialHandle} · #اقتباسات_أنمي`,
+      ].join('\n');
+    }
+    if (templateTab === 'episode_alert') {
+      return [
+        epAlertMode === 'delay'
+          ? `🚨 عاجل: تأجيل ${epAlertNumber} من أنمي ${epAlertAnimeTitle}`
+          : `🔔 موعد نزول ${epAlertNumber} من أنمي ${epAlertAnimeTitle}`,
+        epAlertHeadline,
+        epAlertMode === 'delay'
+          ? `الموعد السابق: ${epAlertPrevDate} ← الموعد الجديد: ${epAlertPrimaryDate}`
+          : `موعد العرض: ${epAlertPrimaryDate} (${epAlertAirTime})`,
+        epAlertNote,
+        epAlertSource ? `المصدر: ${epAlertSource}` : '',
+        '',
+        epAlertCta,
+        `${socialHandle}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+    if (templateTab === 'before_after_forecast') {
+      if (bafMode === 'forecast') {
+        return [
+          `🔮 ${bafHeadline} — ${bafAnimeTitle}`,
+          '',
+          ...bafPoints.map((p, i) => `${i + 1}. ${p}`).filter(Boolean),
+          '',
+          bafCta,
+          `${socialHandle}`,
+        ].join('\n');
+      }
+      return [
+        `⚡ ${bafHeadline} — ${bafAnimeTitle}`,
+        `${bafBeforeLabel}: ${bafBeforeText}`,
+        `${bafAfterLabel}: ${bafAfterText}`,
+        '',
+        bafCta,
+        `${socialHandle}`,
+      ].join('\n');
+    }
     if (isExtendedPostTab(templateTab)) {
       const extCfg = buildExtendedPostConfig(aspect);
       if (!extCfg) return '';
@@ -1007,7 +1217,39 @@ export function AdminAnimePostStudio({
     const cfg = buildPostConfig(aspect);
     if (!cfg) return '';
     return buildSocialCaptionForPost(cfg, socialHandle);
-  }, [templateTab, buildExtendedPostConfig, groupedByDay, selectedDay, activeSeasonLabelAr, socialHandle, buildPostConfig, aspect]);
+  }, [
+    templateTab,
+    quoteText,
+    quoteCharName,
+    quoteAnimeTitle,
+    quoteEpisodeLabel,
+    epAlertMode,
+    epAlertNumber,
+    epAlertAnimeTitle,
+    epAlertHeadline,
+    epAlertPrevDate,
+    epAlertPrimaryDate,
+    epAlertAirTime,
+    epAlertNote,
+    epAlertSource,
+    epAlertCta,
+    bafMode,
+    bafHeadline,
+    bafAnimeTitle,
+    bafPoints,
+    bafBeforeLabel,
+    bafBeforeText,
+    bafAfterLabel,
+    bafAfterText,
+    bafCta,
+    buildExtendedPostConfig,
+    groupedByDay,
+    selectedDay,
+    activeSeasonLabelAr,
+    socialHandle,
+    buildPostConfig,
+    aspect,
+  ]);
 
   const handleDownloadCurrent = () => {
     if (!previewUrl) return;
@@ -1214,6 +1456,12 @@ export function AdminAnimePostStudio({
       picked = [spotlightAnime];
     } else if (templateTab === 'anime_announcement') {
       title = annHeadline.trim() || annAnimeTitle.trim() || 'خبر أنمي جديد';
+    } else if (templateTab === 'anime_quote') {
+      title = `اقتباس: ${quoteCharName.trim() || quoteAnimeTitle.trim() || 'أنمي'}`;
+    } else if (templateTab === 'episode_alert') {
+      title = `${epAlertMode === 'delay' ? 'تأجيل' : 'موعد'}: ${epAlertAnimeTitle.trim() || 'أنمي'} (${epAlertNumber})`;
+    } else if (templateTab === 'before_after_forecast') {
+      title = `${bafMode === 'forecast' ? 'توقعات' : 'قبل/بعد'}: ${bafAnimeTitle.trim() || bafHeadline.trim() || 'أنمي'}`;
     } else if (templateTab === 'hidden_gems') {
       title = gemsTitle;
       picked = gemsAnimes;
@@ -1246,6 +1494,9 @@ export function AdminAnimePostStudio({
         ? annPosterUrl.trim()
         : undefined;
 
+    const safeNonData = (u: string) =>
+      u.trim() && !u.trim().startsWith('data:') && u.trim().length <= 400 ? u.trim() : undefined;
+
     const configSummary =
       templateTab === 'anime_announcement'
         ? {
@@ -1277,18 +1528,83 @@ export function AdminAnimePostStudio({
             theme: style.theme,
             fontPreset: style.fontPreset,
           }
-        : {
-            templateTab,
-            layoutId: activeLayoutId,
-            aspect,
-            seasonMode,
-            seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
-            style,
-            socialHandle,
-            theme: style.theme,
-            fontPreset: style.fontPreset,
-            animeIds: picked.map((p) => p.id).slice(0, 16),
-          };
+        : templateTab === 'anime_quote'
+          ? {
+              version: 2,
+              templateTab,
+              quoteText: quoteText.trim().slice(0, 360),
+              quoteCharName: quoteCharName.trim().slice(0, 100),
+              quoteAnimeTitle: quoteAnimeTitle.trim().slice(0, 120),
+              quoteEpisodeLabel: quoteEpisodeLabel.trim().slice(0, 60),
+              quoteImageUrl: safeNonData(quoteImageUrl),
+              aspect,
+              seasonMode,
+              seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
+              style,
+              socialHandle,
+              theme: style.theme,
+              fontPreset: style.fontPreset,
+            }
+          : templateTab === 'episode_alert'
+            ? {
+                version: 2,
+                templateTab,
+                epAlertMode,
+                epAlertAnimeTitle: epAlertAnimeTitle.trim().slice(0, 120),
+                epAlertEnglishTitle: epAlertEnglishTitle.trim().slice(0, 120),
+                epAlertNumber: epAlertNumber.trim().slice(0, 60),
+                epAlertHeadline: epAlertHeadline.trim().slice(0, 180),
+                epAlertPrevDate: epAlertPrevDate.trim().slice(0, 80),
+                epAlertPrimaryDate: epAlertPrimaryDate.trim().slice(0, 80),
+                epAlertAirTime: epAlertAirTime.trim().slice(0, 80),
+                epAlertNote: epAlertNote.trim().slice(0, 300),
+                epAlertSource: epAlertSource.trim().slice(0, 120),
+                epAlertCta: epAlertCta.trim().slice(0, 160),
+                epAlertImageUrl: safeNonData(epAlertImageUrl),
+                aspect,
+                seasonMode,
+                seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
+                style,
+                socialHandle,
+                theme: style.theme,
+                fontPreset: style.fontPreset,
+              }
+            : templateTab === 'before_after_forecast'
+              ? {
+                  version: 2,
+                  templateTab,
+                  bafMode,
+                  bafBadge: bafBadge.trim().slice(0, 80),
+                  bafHeadline: bafHeadline.trim().slice(0, 180),
+                  bafAnimeTitle: bafAnimeTitle.trim().slice(0, 120),
+                  bafBeforeLabel: bafBeforeLabel.trim().slice(0, 40),
+                  bafAfterLabel: bafAfterLabel.trim().slice(0, 40),
+                  bafBeforeText: bafBeforeText.trim().slice(0, 140),
+                  bafAfterText: bafAfterText.trim().slice(0, 140),
+                  bafBeforeImg: safeNonData(bafBeforeImg),
+                  bafAfterImg: safeNonData(bafAfterImg),
+                  bafPoints: bafPoints.map((p) => p.trim().slice(0, 160)),
+                  bafCta: bafCta.trim().slice(0, 160),
+                  aspect,
+                  seasonMode,
+                  seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
+                  style,
+                  socialHandle,
+                  theme: style.theme,
+                  fontPreset: style.fontPreset,
+                }
+              : {
+                  templateTab,
+                  layoutId: activeLayoutId,
+                  aspect,
+                  seasonMode,
+                  seasonKey: seasonMode === 'all' ? 'ALL_SEASONS' : seasonKey,
+                  style,
+                  socialHandle,
+                  theme: style.theme,
+                  fontPreset: style.fontPreset,
+                  animeIds: picked.map((p) => p.id).slice(0, 16),
+                };
 
     return {
       suggestedQueueTitle: title,
@@ -1297,7 +1613,19 @@ export function AdminAnimePostStudio({
           ? annAnimeTitle.trim()
             ? [annAnimeTitle.trim().slice(0, 80)]
             : []
-          : picked.slice(0, 10).map((a) => getDisplayTitle(a).primary),
+          : templateTab === 'anime_quote'
+            ? quoteAnimeTitle.trim()
+              ? [quoteAnimeTitle.trim().slice(0, 80)]
+              : []
+            : templateTab === 'episode_alert'
+              ? epAlertAnimeTitle.trim()
+                ? [epAlertAnimeTitle.trim().slice(0, 80)]
+                : []
+              : templateTab === 'before_after_forecast'
+                ? bafAnimeTitle.trim()
+                  ? [bafAnimeTitle.trim().slice(0, 80)]
+                  : []
+                : picked.slice(0, 10).map((a) => getDisplayTitle(a).primary),
       compactConfigJson: JSON.stringify(configSummary),
     };
   }, [
@@ -1343,6 +1671,35 @@ export function AdminAnimePostStudio({
     seasonKey,
     style,
     socialHandle,
+    quoteText,
+    quoteCharName,
+    quoteAnimeTitle,
+    quoteEpisodeLabel,
+    quoteImageUrl,
+    epAlertMode,
+    epAlertAnimeTitle,
+    epAlertEnglishTitle,
+    epAlertNumber,
+    epAlertHeadline,
+    epAlertPrevDate,
+    epAlertPrimaryDate,
+    epAlertAirTime,
+    epAlertNote,
+    epAlertSource,
+    epAlertCta,
+    epAlertImageUrl,
+    bafMode,
+    bafBadge,
+    bafHeadline,
+    bafAnimeTitle,
+    bafBeforeLabel,
+    bafAfterLabel,
+    bafBeforeText,
+    bafAfterText,
+    bafBeforeImg,
+    bafAfterImg,
+    bafPoints,
+    bafCta,
   ]);
 
   const handleRestoreQueueItem = useCallback(
@@ -1375,6 +1732,52 @@ export function AdminAnimePostStudio({
           if (typeof parsed.showDateChip === 'boolean') setAnnShowDateChip(parsed.showDateChip);
           if (typeof parsed.showStudioChip === 'boolean') setAnnShowStudioChip(parsed.showStudioChip);
           onToast('success', `تم فتح مسودة الخبر "${item.title}" للتعديل الكامل.`);
+          return;
+        }
+        if (parsed.templateTab === 'anime_quote') {
+          setTemplateTab('anime_quote');
+          if (typeof parsed.quoteText === 'string') setQuoteText(parsed.quoteText);
+          if (typeof parsed.quoteCharName === 'string') setQuoteCharName(parsed.quoteCharName);
+          if (typeof parsed.quoteAnimeTitle === 'string') setQuoteAnimeTitle(parsed.quoteAnimeTitle);
+          if (typeof parsed.quoteEpisodeLabel === 'string') setQuoteEpisodeLabel(parsed.quoteEpisodeLabel);
+          if (typeof parsed.quoteImageUrl === 'string') setQuoteImageUrl(parsed.quoteImageUrl);
+          onToast('success', `تم فتح مسودة الاقتباس "${item.title}" للتعديل.`);
+          return;
+        }
+        if (parsed.templateTab === 'episode_alert') {
+          setTemplateTab('episode_alert');
+          if (parsed.epAlertMode === 'release' || parsed.epAlertMode === 'delay') setEpAlertMode(parsed.epAlertMode);
+          if (typeof parsed.epAlertAnimeTitle === 'string') setEpAlertAnimeTitle(parsed.epAlertAnimeTitle);
+          if (typeof parsed.epAlertEnglishTitle === 'string') setEpAlertEnglishTitle(parsed.epAlertEnglishTitle);
+          if (typeof parsed.epAlertNumber === 'string') setEpAlertNumber(parsed.epAlertNumber);
+          if (typeof parsed.epAlertHeadline === 'string') setEpAlertHeadline(parsed.epAlertHeadline);
+          if (typeof parsed.epAlertPrevDate === 'string') setEpAlertPrevDate(parsed.epAlertPrevDate);
+          if (typeof parsed.epAlertPrimaryDate === 'string') setEpAlertPrimaryDate(parsed.epAlertPrimaryDate);
+          if (typeof parsed.epAlertAirTime === 'string') setEpAlertAirTime(parsed.epAlertAirTime);
+          if (typeof parsed.epAlertNote === 'string') setEpAlertNote(parsed.epAlertNote);
+          if (typeof parsed.epAlertSource === 'string') setEpAlertSource(parsed.epAlertSource);
+          if (typeof parsed.epAlertCta === 'string') setEpAlertCta(parsed.epAlertCta);
+          if (typeof parsed.epAlertImageUrl === 'string') setEpAlertImageUrl(parsed.epAlertImageUrl);
+          onToast('success', `تم فتح مسودة التنبيه "${item.title}" للتعديل.`);
+          return;
+        }
+        if (parsed.templateTab === 'before_after_forecast') {
+          setTemplateTab('before_after_forecast');
+          if (parsed.bafMode === 'before_after' || parsed.bafMode === 'forecast') setBafMode(parsed.bafMode);
+          if (typeof parsed.bafBadge === 'string') setBafBadge(parsed.bafBadge);
+          if (typeof parsed.bafHeadline === 'string') setBafHeadline(parsed.bafHeadline);
+          if (typeof parsed.bafAnimeTitle === 'string') setBafAnimeTitle(parsed.bafAnimeTitle);
+          if (typeof parsed.bafBeforeLabel === 'string') setBafBeforeLabel(parsed.bafBeforeLabel);
+          if (typeof parsed.bafAfterLabel === 'string') setBafAfterLabel(parsed.bafAfterLabel);
+          if (typeof parsed.bafBeforeText === 'string') setBafBeforeText(parsed.bafBeforeText);
+          if (typeof parsed.bafAfterText === 'string') setBafAfterText(parsed.bafAfterText);
+          if (typeof parsed.bafBeforeImg === 'string') setBafBeforeImg(parsed.bafBeforeImg);
+          if (typeof parsed.bafAfterImg === 'string') setBafAfterImg(parsed.bafAfterImg);
+          if (Array.isArray(parsed.bafPoints) && parsed.bafPoints.length >= 3) {
+            setBafPoints([String(parsed.bafPoints[0]), String(parsed.bafPoints[1]), String(parsed.bafPoints[2])]);
+          }
+          if (typeof parsed.bafCta === 'string') setBafCta(parsed.bafCta);
+          onToast('success', `تم فتح مسودة "${item.title}" للتعديل.`);
           return;
         }
 
@@ -1511,6 +1914,10 @@ export function AdminAnimePostStudio({
             layoutId={activeLayoutId}
             onLayoutChange={setLayoutId}
             layoutOptions={availableLayoutOptions}
+            canUndo={styleHistory.canUndo}
+            canRedo={styleHistory.canRedo}
+            onUndo={styleHistory.undo}
+            onRedo={styleHistory.redo}
             contentSlot={
               <div className="space-y-4">
           {/* Template-Specific Controls */}
@@ -2442,6 +2849,326 @@ export function AdminAnimePostStudio({
             </div>
           )}
 
+          {/* New Editorial Template 1: Anime Quote */}
+          {templateTab === 'anime_quote' && (
+            <div className="space-y-3.5">
+              <GlobalAnimeSearchBox
+                internalCatalog={items}
+                placeholder="ابحث عن أنمي لتعبئة الاسم والصورة تلقائياً..."
+                onSelect={(res) => {
+                  setQuoteAnimeTitle(res.titlePrimary || res.titleEnglish);
+                  setQuoteImageUrl(res.bannerImage || res.coverImage || '');
+                  onToast('success', `تم اختيار "${res.titlePrimary || res.titleEnglish}" للاقتباس.`);
+                }}
+              />
+              <div>
+                <label className="mb-1 block text-[11px] font-bold">نص الاقتباس الدرامي</label>
+                <textarea
+                  rows={3}
+                  value={quoteText}
+                  onChange={(e) => setQuoteText(e.target.value)}
+                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold leading-relaxed dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={quoteCharName}
+                  onChange={(e) => setQuoteCharName(e.target.value)}
+                  placeholder="اسم الشخصية"
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+                <input
+                  type="text"
+                  value={quoteAnimeTitle}
+                  onChange={(e) => setQuoteAnimeTitle(e.target.value)}
+                  placeholder="اسم الأنمي"
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+              </div>
+              <input
+                type="text"
+                value={quoteEpisodeLabel}
+                onChange={(e) => setQuoteEpisodeLabel(e.target.value)}
+                placeholder="رقم الحلقة أو الفصل (اختياري)"
+                className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+              />
+              <input
+                type="url"
+                dir="ltr"
+                value={quoteImageUrl}
+                onChange={(e) => setQuoteImageUrl(e.target.value)}
+                placeholder="رابط صورة الشخصية / المشهد (URL)"
+                className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+              />
+            </div>
+          )}
+
+          {/* New Editorial Template 2: Episode Release / Delay Alert */}
+          {templateTab === 'episode_alert' && (
+            <div className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEpAlertMode('delay');
+                    setEpAlertHeadline('تأجيل رسمي للحلقة القادمة');
+                  }}
+                  className={`min-h-[44px] rounded-xl border text-xs font-extrabold ${
+                    epAlertMode === 'delay'
+                      ? 'border-rose-500 bg-rose-500 text-white'
+                      : 'border-[#101318]/15 bg-white text-[#434956] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                  }`}
+                >
+                  🚨 تأجيل عاجل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEpAlertMode('release');
+                    setEpAlertHeadline('ترقبوا عرض الحلقة الجديدة');
+                  }}
+                  className={`min-h-[44px] rounded-xl border text-xs font-extrabold ${
+                    epAlertMode === 'release'
+                      ? 'border-emerald-500 bg-emerald-500 text-white'
+                      : 'border-[#101318]/15 bg-white text-[#434956] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                  }`}
+                >
+                  🔔 موعد نزول حلقة
+                </button>
+              </div>
+              <GlobalAnimeSearchBox
+                internalCatalog={items}
+                placeholder="ابحث عن أنمي لتعبئة البيانات والبوستر..."
+                onSelect={(res) => {
+                  setEpAlertAnimeTitle(res.titlePrimary || res.titleEnglish);
+                  setEpAlertEnglishTitle(res.titleEnglish);
+                  setEpAlertImageUrl(res.bannerImage || res.coverImage || '');
+                  onToast('success', `تم اختيار "${res.titlePrimary || res.titleEnglish}".`);
+                }}
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={epAlertAnimeTitle}
+                  onChange={(e) => setEpAlertAnimeTitle(e.target.value)}
+                  placeholder="اسم الأنمي"
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+                <input
+                  type="text"
+                  value={epAlertNumber}
+                  onChange={(e) => setEpAlertNumber(e.target.value)}
+                  placeholder="مثال: الحلقة 12"
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+              </div>
+              <input
+                type="text"
+                value={epAlertHeadline}
+                onChange={(e) => setEpAlertHeadline(e.target.value)}
+                placeholder="العنوان الرئيسي"
+                className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {epAlertMode === 'delay' ? (
+                  <input
+                    type="text"
+                    value={epAlertPrevDate}
+                    onChange={(e) => setEpAlertPrevDate(e.target.value)}
+                    placeholder="الموعد السابق"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    value={epAlertAirTime}
+                    onChange={(e) => setEpAlertAirTime(e.target.value)}
+                    placeholder="توقيت العرض"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                )}
+                <input
+                  type="text"
+                  value={epAlertPrimaryDate}
+                  onChange={(e) => setEpAlertPrimaryDate(e.target.value)}
+                  placeholder={epAlertMode === 'delay' ? 'الموعد الجديد' : 'يوم وتاريخ العرض'}
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={epAlertNote}
+                onChange={(e) => setEpAlertNote(e.target.value)}
+                placeholder="سبب التأجيل أو ملاحظة للمتابعين..."
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+              />
+              <input
+                type="url"
+                dir="ltr"
+                value={epAlertImageUrl}
+                onChange={(e) => setEpAlertImageUrl(e.target.value)}
+                placeholder="رابط صورة الأنمي (URL)"
+                className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+              />
+            </div>
+          )}
+
+          {/* New Editorial Template 3: Before/After OR Next Episode Forecast */}
+          {templateTab === 'before_after_forecast' && (
+            <div className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBafMode('forecast');
+                    setBafBadge('توقعات الحلقة القادمة');
+                    setBafHeadline('ماذا سيحدث في الحلقة القادمة؟');
+                  }}
+                  className={`min-h-[44px] rounded-xl border text-xs font-extrabold ${
+                    bafMode === 'forecast'
+                      ? 'border-[#E60066] bg-[#E60066] text-white'
+                      : 'border-[#101318]/15 bg-white text-[#434956] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                  }`}
+                >
+                  🔮 توقعات الحلقة القادمة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBafMode('before_after');
+                    setBafBadge('مقارنة قبل / بعد');
+                    setBafHeadline('تطور مذهل في القصة والرسم');
+                  }}
+                  className={`min-h-[44px] rounded-xl border text-xs font-extrabold ${
+                    bafMode === 'before_after'
+                      ? 'border-[#D4AF37] bg-[#D4AF37] text-[#101318]'
+                      : 'border-[#101318]/15 bg-white text-[#434956] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                  }`}
+                >
+                  ⚡ مقارنة قبل / بعد
+                </button>
+              </div>
+              <GlobalAnimeSearchBox
+                internalCatalog={items}
+                placeholder="ابحث عن أنمي لتعبئة الاسم والصورة..."
+                onSelect={(res) => {
+                  setBafAnimeTitle(res.titlePrimary || res.titleEnglish);
+                  setBafAfterImg(res.coverImage || res.bannerImage || '');
+                  if (!bafBeforeImg) setBafBeforeImg(res.bannerImage || res.coverImage || '');
+                  onToast('success', `تم اختيار "${res.titlePrimary || res.titleEnglish}".`);
+                }}
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={bafAnimeTitle}
+                  onChange={(e) => setBafAnimeTitle(e.target.value)}
+                  placeholder="اسم الأنمي"
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+                <input
+                  type="text"
+                  value={bafBadge}
+                  onChange={(e) => setBafBadge(e.target.value)}
+                  placeholder="نص الشارة"
+                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+              </div>
+              <input
+                type="text"
+                value={bafHeadline}
+                onChange={(e) => setBafHeadline(e.target.value)}
+                placeholder="العنوان الرئيسي"
+                className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+              />
+              {bafMode === 'forecast' ? (
+                <div className="space-y-2">
+                  {bafPoints.map((pt, idx) => (
+                    <input
+                      key={idx}
+                      type="text"
+                      value={pt}
+                      onChange={(e) => {
+                        const next = [...bafPoints] as [string, string, string];
+                        next[idx] = e.target.value;
+                        setBafPoints(next);
+                      }}
+                      placeholder={`التوقع رقم ${idx + 1}`}
+                      className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                  ))}
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={bafAfterImg}
+                    onChange={(e) => setBafAfterImg(e.target.value)}
+                    placeholder="رابط صورة الخلفية (URL)"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={bafBeforeLabel}
+                      onChange={(e) => setBafBeforeLabel(e.target.value)}
+                      placeholder="شارة اليمين (قبل)"
+                      className="min-h-[40px] rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      value={bafAfterLabel}
+                      onChange={(e) => setBafAfterLabel(e.target.value)}
+                      placeholder="شارة اليسار (بعد)"
+                      className="min-h-[40px] rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={bafBeforeText}
+                      onChange={(e) => setBafBeforeText(e.target.value)}
+                      placeholder="وصف قبل"
+                      className="min-h-[40px] rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      value={bafAfterText}
+                      onChange={(e) => setBafAfterText(e.target.value)}
+                      placeholder="وصف بعد"
+                      className="min-h-[40px] rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                  </div>
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={bafBeforeImg}
+                    onChange={(e) => setBafBeforeImg(e.target.value)}
+                    placeholder="رابط صورة (قبل)"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={bafAfterImg}
+                    onChange={(e) => setBafAfterImg(e.target.value)}
+                    placeholder="رابط صورة (بعد)"
+                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+              )}
+              <input
+                type="text"
+                value={bafCta}
+                onChange={(e) => setBafCta(e.target.value)}
+                placeholder="سؤال التفاعل للمتابعين"
+                className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+              />
+            </div>
+          )}
+
           {/* Breaking / New Anime Announcement Controls */}
           {templateTab === 'anime_announcement' && (
             <div className="space-y-4">
@@ -2682,6 +3409,25 @@ export function AdminAnimePostStudio({
                   </div>
                 )}
               </div>
+
+              {/* Global Anime Search (Internal Catalog + Free AniList API) */}
+              <GlobalAnimeSearchBox
+                internalCatalog={items}
+                label="بحث عام عن أي أنمي لجلب البوستر والبيانات (داخلي + AniList API)"
+                onSelect={(res) => {
+                  setAnnAnimeTitle(res.titlePrimary);
+                  setAnnEnglishTitle(res.titleEnglish || res.titleRomaji || '');
+                  if (res.coverImage) setAnnPosterUrl(res.coverImage);
+                  if (res.studio) setAnnStudio(res.studio);
+                  if (res.format) setAnnFormat(`${res.format} أنمي`);
+                  if (res.year) setAnnReleaseDate(String(res.year));
+                  setAnnHeadline(`رسمياً: تفاصيل جديدة حول أنمي ${res.titlePrimary}!`);
+                  onToast(
+                    'success',
+                    `تم جلب بيانات وبوستر "${res.titlePrimary}" (${res.source === 'internal' ? 'الكتالوج الداخلي' : 'AniList API'}).`
+                  );
+                }}
+              />
 
               {/* Optional Auto-Fill from Catalog */}
               {items.length > 0 && (
@@ -2976,7 +3722,7 @@ export function AdminAnimePostStudio({
               <button
                 type="button"
                 onClick={handleExportZipBundle}
-                disabled={batchExporting || (items.length === 0 && templateTab !== 'anime_announcement')}
+                disabled={batchExporting || (items.length === 0 && !isStandaloneEditorialTab(templateTab))}
                 className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/55 bg-[#D4AF37]/12 px-4 py-2.5 text-xs font-bold text-[#9A721E] hover:bg-[#D4AF37]/20 dark:text-[#F2D27A] disabled:opacity-60 whitespace-nowrap"
               >
                 <FolderArchive className="h-4 w-4 shrink-0" />
@@ -3001,24 +3747,26 @@ export function AdminAnimePostStudio({
             </button>
 
             {captionText && (
-              <div className="rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-3 dark:border-white/10 dark:bg-[#101318]">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#9A721E] dark:text-[#F2D27A]">
-                    نص المنشور الجاهز (Caption)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyCaption}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-[#E60066] hover:bg-[#E60066]/10"
-                  >
-                    {copiedCaption ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copiedCaption ? 'تم النسخ' : 'نسخ النص'}</span>
-                  </button>
-                </div>
-                <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-[#434956] dark:text-[#D4D2CD]">
-                  {captionText}
-                </pre>
-              </div>
+              <MultiPlatformCaptionBox
+                baseCaption={captionText}
+                headline={suggestedQueueTitle}
+                animeTitles={queueAnimeTitles}
+                kindLabel={
+                  templateTab === 'anime_quote'
+                    ? 'اقتباس أنمي'
+                    : templateTab === 'episode_alert'
+                      ? epAlertMode === 'delay'
+                        ? 'تأجيل حلقة'
+                        : 'موعد حلقة'
+                      : templateTab === 'before_after_forecast'
+                        ? 'مقارنة وتوقعات'
+                        : templateTab === 'anime_announcement'
+                          ? 'خبر أنمي'
+                          : 'أنمي'
+                }
+                socialHandle={socialHandle}
+                onToast={(_k, m) => onToast(_k === 'error' ? 'error' : 'success', m)}
+              />
             )}
           </div>
 
@@ -3144,7 +3892,7 @@ export function AdminAnimePostStudio({
             </div>
           )}
 
-          {loadingSeason && templateTab !== 'anime_announcement' ? (
+          {loadingSeason && !isStandaloneEditorialTab(templateTab) ? (
             <div className="flex h-[320px] sm:h-[520px] w-full max-w-[440px] animate-pulse items-center justify-center rounded-2xl bg-white/60 dark:bg-white/[0.04]">
               <span className="text-xs font-semibold text-[#646B7A]">
                 {seasonMode === 'all' ? 'جارٍ تجميع أنميات كل المواسم...' : 'جارٍ تحميل بيانات الموسم...'}

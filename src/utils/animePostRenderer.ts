@@ -1527,14 +1527,20 @@ async function drawCompactBrandMark(
 ): Promise<number> {
   if (!style.showLogo) return 0;
   const logoImg = await loadImageSmart(customLogoUrl || OFFICIAL_LOGO_URL);
-  if (logoImg && logoImg.height > 0) {
-    const targetW = Math.min(190, (logoImg.width / logoImg.height) * maxH);
+  if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+    const logoScale = Math.max(0.6, Math.min(1.8, style.logoScale ?? 1));
+    const effMaxH = maxH * logoScale;
+    const maxW = Math.max(280, Math.round(maxH * 2.4)) * logoScale;
+    const scale = Math.min(maxW / logoImg.width, effMaxH / logoImg.height);
+    const targetW = logoImg.width * scale;
+    const targetH = logoImg.height * scale;
     const drawX =
       align === 'right' ? x - targetW : align === 'center' ? x - targetW / 2 : x;
+    const drawY = Math.max(8, y + (maxH - targetH) / 2);
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
     ctx.shadowBlur = 14;
-    ctx.drawImage(logoImg, drawX, y, targetW, maxH);
+    ctx.drawImage(logoImg, drawX, drawY, targetW, targetH);
     ctx.restore();
     return targetW;
   }
@@ -1757,7 +1763,7 @@ async function renderSplitEditorialLayout(
     ctx.restore();
 
     // Top logo floating on artwork
-    await drawCompactBrandMark(ctx, width - 58, 52, 74, config.brand.customLogoUrl, resolved, 'right');
+    await drawCompactBrandMark(ctx, width - 52, 34, 118, config.brand.customLogoUrl, resolved, 'right');
 
     // Bottom editorial typography column
     const padX = 76;
@@ -1924,9 +1930,9 @@ async function renderSplitEditorialLayout(
     let ty = isSquare ? 52 : 66;
 
     // Brand mark right-aligned inside editorial column
-    const markH = isSquare ? 56 : 66;
+    const markH = isSquare ? 88 : 104;
     await drawCompactBrandMark(ctx, colRight, ty, markH, config.brand.customLogoUrl, resolved, 'right');
-    ty += markH + (isSquare ? 42 : 64);
+    ty += markH + (isSquare ? 34 : 50);
 
     // Kicker with clean underline bar
     ctx.textBaseline = 'middle';
@@ -2075,7 +2081,7 @@ async function renderMinimalPosterLayout(
   ctx.fillRect(0, height * 0.5, width, height * 0.5);
 
   // Top quiet elements: logo on right + clean unboxed rating on left
-  await drawCompactBrandMark(ctx, width - 56, 48, isSquare ? 60 : 72, config.brand.customLogoUrl, resolved, 'right');
+  await drawCompactBrandMark(ctx, width - 50, 32, isSquare ? 96 : 114, config.brand.customLogoUrl, resolved, 'right');
 
   const scoreLabel = config.showScore ? getAnimeScoreLabel(config.anime) : null;
   if (scoreLabel) {
@@ -2236,7 +2242,7 @@ async function renderRankedHeroLayout(
       : 'غير محدد';
 
   // Top Header Strip
-  await drawCompactBrandMark(ctx, width - 64, 42, isSquare ? 56 : 66, config.brand.customLogoUrl, resolved, 'right');
+  await drawCompactBrandMark(ctx, width - 54, 26, isSquare ? 86 : 102, config.brand.customLogoUrl, resolved, 'right');
   ctx.textBaseline = 'middle';
   ctx.font = `700 ${isSquare ? 18 : 20}px ${displayFont}`;
   ctx.fillStyle = secondaryHex;
@@ -2486,7 +2492,7 @@ async function renderComparisonArenaLayout(
   ctx.fillStyle = accentB;
   ctx.fillRect(0, topBandH - 5, width / 2, 5);
 
-  await drawCompactBrandMark(ctx, width - 48, 22, isSquare ? 44 : 52, params.brand.customLogoUrl, resolved, 'right');
+  await drawCompactBrandMark(ctx, width - 42, 16, isSquare ? 72 : 86, params.brand.customLogoUrl, resolved, 'right');
 
   ctx.textBaseline = 'middle';
   ctx.font = `800 ${isStory ? 44 : isSquare ? 34 : 40}px ${displayFont}`;
@@ -2748,7 +2754,7 @@ async function renderReleaseAlertLayout(
 
   // Brand mark + season line under ribbon
   const metaBarY = ribbonH + (isSquare ? 36 : 48);
-  await drawCompactBrandMark(ctx, width - 60, metaBarY - 24, isSquare ? 48 : 54, config.brand.customLogoUrl, resolved, 'right');
+  await drawCompactBrandMark(ctx, width - 50, metaBarY - 36, isSquare ? 78 : 92, config.brand.customLogoUrl, resolved, 'right');
   ctx.font = `700 ${isSquare ? 19 : 22}px ${displayFont}`;
   ctx.fillStyle = secondaryHex;
   ctx.textAlign = 'left';
@@ -2994,7 +3000,7 @@ async function renderMinimalListLayout(config: AnimeListPostConfig): Promise<Ren
   await paintCleanCanvasBg(ctx, width, height, resolved, accentHex);
 
   const padX = 64;
-  await drawCompactBrandMark(ctx, width - padX, 46, isSquare ? 52 : 62, config.brand.customLogoUrl, resolved, 'right');
+  await drawCompactBrandMark(ctx, width - padX, 28, isSquare ? 86 : 102, config.brand.customLogoUrl, resolved, 'right');
 
   ctx.textBaseline = 'middle';
   ctx.font = `800 ${isStory ? 54 : isSquare ? 42 : 48}px ${displayFont}`;
@@ -4277,12 +4283,12 @@ async function renderAnimeAnnouncementPost(
       );
     }
 
-    const markTop = (config.showAccentStrip ? stripH : 0) + (isSquare ? 20 : 26);
+    const markTop = (config.showAccentStrip ? stripH : 0) + (isSquare ? 18 : 22);
     await drawCompactBrandMark(
       ctx,
       rightX,
       markTop,
-      isSquare ? 58 : 72,
+      isSquare ? 98 : 118,
       config.brand.customLogoUrl,
       resolved,
       'right'
@@ -4448,7 +4454,7 @@ async function renderAnimeAnnouncementPost(
         ctx,
         padX + 20,
         contentTop + 18,
-        66,
+        112,
         config.brand.customLogoUrl,
         resolved,
         'left'
@@ -4598,12 +4604,12 @@ async function renderAnimeAnnouncementPost(
       ctx.fill();
       ctx.restore();
 
-      // Top Brand Mark (bigger & crisp!)
-      const logoH = isSquare ? 56 : 70;
+      // Top Brand Mark (bold & clearly readable!)
+      const logoH = isSquare ? 96 : 114;
       await drawCompactBrandMark(
         ctx,
         infoRight,
-        contentTop + 4,
+        contentTop,
         logoH,
         config.brand.customLogoUrl,
         resolved,
@@ -4611,7 +4617,7 @@ async function renderAnimeAnnouncementPost(
       );
 
       // Measure middle editorial stack so it centers harmoniously between logo and footer block!
-      const headerBottom = contentTop + logoH + (isSquare ? 22 : 28);
+      const headerBottom = contentTop + logoH + (isSquare ? 18 : 22);
       const bottomBlockH = (ctaText ? 34 : 0) + (sourceText ? 26 : 0) + 28;
       const midBottomLimit = contentBottom - bottomBlockH;
       const midAvailH = Math.max(200, midBottomLimit - headerBottom);
@@ -4811,8 +4817,8 @@ async function renderAnimeAnnouncementPost(
   const textW = width - padX * 2;
 
   // Header row: Logo (right) + Badge (left) vertically centered together!
-  const headerTop = (config.showAccentStrip ? stripH : 0) + (isSquare ? 18 : 24);
-  const logoH = isSquare ? 56 : 68;
+  const headerTop = (config.showAccentStrip ? stripH : 0) + (isSquare ? 14 : 18);
+  const logoH = isSquare ? 96 : 114;
   const badgeH = isSquare ? 38 : 42;
   const headerMidY = headerTop + logoH / 2;
 

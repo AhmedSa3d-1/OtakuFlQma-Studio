@@ -853,6 +853,376 @@ async function startServer() {
   });
 
   // =========================================================================
+  // Free Global Anime Search (AniList GraphQL) & Unified Ratings API (AniList + Jikan MAL + IMDb)
+  // =========================================================================
+
+  const animeSearchCache = new Map<string, CachedValue<Array<Record<string, unknown>>>>();
+  const unifiedRatingsCache = new Map<string, CachedValue<Record<string, unknown>>>();
+
+  app.get('/api/anime-search', async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const rawLimit = Number(req.query.limit);
+    const perPage = Number.isFinite(rawLimit) ? Math.max(4, Math.min(20, Math.round(rawLimit))) : 12;
+
+    if (!q || q.length < 2) {
+      res.json({ items: [] });
+      return;
+    }
+
+    const cacheKey = `${q.toLowerCase()}::${perPage}`;
+    const cached = animeSearchCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json({ items: cached.data, cached: true });
+      return;
+    }
+
+    try {
+      const gqlQuery = `
+        query ($search: String, $perPage: Int) {
+          Page(page: 1, perPage: $perPage) {
+            media(search: $search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+              id
+              idMal
+              title {
+                romaji
+                english
+                native
+              }
+              coverImage {
+                extraLarge
+                large
+              }
+              bannerImage
+              format
+              episodes
+              seasonYear
+              startDate {
+                year
+              }
+              studios(isMain: true) {
+                nodes {
+                  name
+                }
+              }
+              averageScore
+              popularity
+            }
+          }
+        }
+      `;
+
+      const alRes = await fetch('https://graphql.anilist.co', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'OtakuFlQmaStudio/1.0',
+        },
+        body: JSON.stringify({ query: gqlQuery, variables: { search: q, perPage } }),
+        signal: AbortSignal.timeout(9000),
+      });
+
+      if (!alRes.ok) {
+        res.status(502).json({ items: [], error: 'AniList API unavailable' });
+        return;
+      }
+
+      const alJson = (await alRes.json()) as {
+        data?: {
+          Page?: {
+            media?: Array<{
+              id: number;
+              idMal?: number | null;
+              title?: { romaji?: string | null; english?: string | null; native?: string | null };
+              coverImage?: { extraLarge?: string | null; large?: string | null };
+              bannerImage?: string | null;
+              format?: string | null;
+              episodes?: number | null;
+              seasonYear?: number | null;
+              startDate?: { year?: number | null };
+              studios?: { nodes?: Array<{ name?: string | null }> };
+              averageScore?: number | null;
+              popularity?: number | null;
+            }>;
+          };
+        };
+      };
+
+      const media = alJson.data?.Page?.media || [];
+      const items = media.map((m) => ({
+        id: m.id,
+        idMal: m.idMal ?? null,
+        titleEnglish: m.title?.english || '',
+        titleRomaji: m.title?.romaji || '',
+        titleNative: m.title?.native || '',
+        coverImage: m.coverImage?.extraLarge || m.coverImage?.large || '',
+        bannerImage: m.bannerImage || '',
+        format: m.format || 'TV',
+        episodes: m.episodes ?? null,
+        year: m.startDate?.year || m.seasonYear || null,
+        studio: m.studios?.nodes?.[0]?.name || '',
+        anilistScore:
+          typeof m.averageScore === 'number' && m.averageScore > 0
+            ? Math.round((m.averageScore / 10) * 10) / 10
+            : null,
+        anilistPopularity: m.popularity ?? null,
+        source: 'anilist',
+      }));
+
+      animeSearchCache.set(cacheKey, {
+        data: items,
+        expiresAt: Date.now() + 15 * 60 * 1000,
+      });
+      res.json({ items, cached: false });
+    } catch {
+      res.status(502).json({ items: [], error: 'Failed to search AniList' });
+    }
+  });
+
+  app.get('/api/anime-ratings', async (req, res) => {
+    const rawTitle = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+    const rawYear = typeof req.query.year === 'string' ? req.query.year.trim() : '';
+    const targetYear = /^\d{4}$/.test(rawYear) ? Number(rawYear) : null;
+    const malId = Number(req.query.malId);
+    const anilistId = Number(req.query.anilistId);
+
+    const hasMalId = Number.isFinite(malId) && malId > 0;
+    const hasAnilistId = Number.isFinite(anilistId) && anilistId > 0;
+
+    if (!rawTitle && !hasMalId && !hasAnilistId) {
+      res.status(400).json({ error: 'Provide title, malId, or anilistId' });
+      return;
+    }
+
+    const cacheKey = `${hasAnilistId ? anilistId : ''}|${hasMalId ? malId : ''}|${rawTitle.toLowerCase()}|${targetYear ?? ''}`;
+    const cached = unifiedRatingsCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json(cached.data);
+      return;
+    }
+
+    let resolvedTitle = rawTitle;
+    let resolvedYear = targetYear;
+    let resolvedMalId: number | null = hasMalId ? malId : null;
+
+    let anilistResult: {
+      score: number | null;
+      popularity: number | null;
+      votesFormatted: string;
+    } = { score: null, popularity: null, votesFormatted: '' };
+
+    let malResult: {
+      malId: number | null;
+      score: number | null;
+      scoredBy: number | null;
+      rank: number | null;
+      votesFormatted: string;
+      url: string | null;
+    } = { malId: resolvedMalId, score: null, scoredBy: null, rank: null, votesFormatted: '', url: null };
+
+    let imdbResult: {
+      found: boolean;
+      imdbId: string | null;
+      rating: number | null;
+      votesCount: number | null;
+      votesFormatted: string;
+      imdbUrl: string | null;
+    } = { found: false, imdbId: null, rating: null, votesCount: null, votesFormatted: '', imdbUrl: null };
+
+    // 1) AniList GraphQL (free, no key)
+    const anilistPromise = (async () => {
+      try {
+        const query = hasAnilistId
+          ? `query ($id: Int) { Media(id: $id, type: ANIME) { id idMal averageScore popularity title { english romaji } seasonYear startDate { year } } }`
+          : `query ($search: String) { Media(search: $search, type: ANIME) { id idMal averageScore popularity title { english romaji } seasonYear startDate { year } } }`;
+        const variables = hasAnilistId ? { id: anilistId } : { search: rawTitle };
+        const alRes = await fetch('https://graphql.anilist.co', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'User-Agent': 'OtakuFlQmaStudio/1.0',
+          },
+          body: JSON.stringify({ query, variables }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!alRes.ok) return;
+        const json = (await alRes.json()) as {
+          data?: {
+            Media?: {
+              id?: number;
+              idMal?: number | null;
+              averageScore?: number | null;
+              popularity?: number | null;
+              title?: { english?: string | null; romaji?: string | null };
+              seasonYear?: number | null;
+              startDate?: { year?: number | null };
+            };
+          };
+        };
+        const m = json.data?.Media;
+        if (!m) return;
+        if (typeof m.averageScore === 'number' && m.averageScore > 0) {
+          anilistResult.score = Math.round((m.averageScore / 10) * 10) / 10;
+        }
+        if (typeof m.popularity === 'number' && m.popularity > 0) {
+          anilistResult.popularity = m.popularity;
+          anilistResult.votesFormatted = formatVotesCompactAr(m.popularity);
+        }
+        if (!resolvedMalId && m.idMal) resolvedMalId = m.idMal;
+        if (!resolvedTitle) resolvedTitle = m.title?.english || m.title?.romaji || '';
+        if (!resolvedYear) resolvedYear = m.startDate?.year || m.seasonYear || null;
+      } catch {
+        // graceful skip
+      }
+    })();
+
+    await anilistPromise;
+
+    // 2) Jikan v4 (free unofficial MAL API) + 3) IMDb (Cinemeta + suggestion + JSON-LD) in parallel
+    const malPromise = (async () => {
+      try {
+        const jikanUrl = resolvedMalId
+          ? `https://api.jikan.moe/v4/anime/${resolvedMalId}`
+          : `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(resolvedTitle)}&limit=1&sfw=true`;
+        const jRes = await fetch(jikanUrl, {
+          headers: { 'User-Agent': 'OtakuFlQmaStudio/1.0' },
+          signal: AbortSignal.timeout(8500),
+        });
+        if (!jRes.ok) return;
+        const jJson = (await jRes.json()) as { data?: any };
+        const entry = Array.isArray(jJson.data) ? jJson.data[0] : jJson.data;
+        if (!entry) return;
+        const score = Number(entry.score);
+        const scoredBy = Number(entry.scored_by);
+        const rank = Number(entry.rank);
+        malResult = {
+          malId: Number(entry.mal_id) || resolvedMalId,
+          score: Number.isFinite(score) && score > 0 ? Math.round(score * 100) / 100 : null,
+          scoredBy: Number.isFinite(scoredBy) && scoredBy > 0 ? Math.round(scoredBy) : null,
+          rank: Number.isFinite(rank) && rank > 0 ? Math.round(rank) : null,
+          votesFormatted: Number.isFinite(scoredBy) && scoredBy > 0 ? formatVotesCompactAr(scoredBy) : '',
+          url: typeof entry.url === 'string' ? entry.url : null,
+        };
+      } catch {
+        // graceful skip
+      }
+    })();
+
+    const imdbPromise = (async () => {
+      if (!resolvedTitle) return;
+      try {
+        const safeSlug = encodeURIComponent(resolvedTitle.slice(0, 80));
+        const suggestRes = await fetch(`https://v3.sg.media-imdb.com/suggestion/x/${safeSlug}.json`, {
+          headers: { 'User-Agent': 'OtakuFlQmaStudio/1.0' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!suggestRes.ok) return;
+        const suggestJson = (await suggestRes.json()) as {
+          d?: Array<{ id?: string; l?: string; y?: number; qid?: string }>;
+        };
+        const candidates = (suggestJson.d || []).filter(
+          (c) => typeof c.id === 'string' && /^tt\d{5,}$/.test(c.id)
+        );
+        if (candidates.length === 0) return;
+
+        const best = candidates
+          .map((c) => {
+            let score = 0;
+            const qid = (c.qid || '').toLowerCase();
+            if (qid.includes('tv') || qid.includes('series')) score += 4;
+            else if (qid.includes('movie') || qid.includes('feature')) score += 3;
+            if (resolvedYear && c.y === resolvedYear) score += 6;
+            else if (resolvedYear && c.y && Math.abs(c.y - resolvedYear) <= 1) score += 3;
+            if ((c.l || '').toLowerCase() === resolvedTitle.toLowerCase()) score += 5;
+            else if ((c.l || '').toLowerCase().includes(resolvedTitle.toLowerCase())) score += 2;
+            return { c, score };
+          })
+          .sort((a, b) => b.score - a.score)[0].c;
+
+        const imdbId = best.id!;
+        const isMovie = (best.qid || '').toLowerCase().includes('movie');
+        let rating: number | null = null;
+        let votesCount: number | null = null;
+
+        for (const kind of isMovie ? ['movie', 'series'] : ['series', 'movie']) {
+          try {
+            const metaRes = await fetch(`https://v3-cinemeta.strem.io/meta/${kind}/${imdbId}.json`, {
+              headers: { 'User-Agent': 'OtakuFlQmaStudio/1.0' },
+              signal: AbortSignal.timeout(7000),
+            });
+            if (!metaRes.ok) continue;
+            const metaJson = (await metaRes.json()) as { meta?: { imdbRating?: string | number } };
+            const rawR = Number(metaJson.meta?.imdbRating);
+            if (Number.isFinite(rawR) && rawR > 0 && rawR <= 10) {
+              rating = Math.round(rawR * 10) / 10;
+              break;
+            }
+          } catch {
+            // continue
+          }
+        }
+
+        try {
+          const pageRes = await fetch(`https://www.imdb.com/title/${imdbId}/`, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (compatible; OtakuFlQmaStudio/1.0)',
+              'Accept-Language': 'en-US,en;q=0.9',
+            },
+            signal: AbortSignal.timeout(7500),
+          });
+          if (pageRes.ok) {
+            const html = await pageRes.text();
+            const ldMatch = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/i);
+            if (ldMatch) {
+              const ld = JSON.parse(ldMatch[1]) as {
+                aggregateRating?: { ratingValue?: number | string; ratingCount?: number | string };
+              };
+              const rVal = Number(ld.aggregateRating?.ratingValue);
+              const rCount = Number(ld.aggregateRating?.ratingCount);
+              if (Number.isFinite(rVal) && rVal > 0 && rVal <= 10) {
+                rating = Math.round(rVal * 10) / 10;
+              }
+              if (Number.isFinite(rCount) && rCount > 0) {
+                votesCount = Math.round(rCount);
+              }
+            }
+          }
+        } catch {
+          // graceful skip
+        }
+
+        imdbResult = {
+          found: true,
+          imdbId,
+          rating,
+          votesCount,
+          votesFormatted: formatVotesCompactAr(votesCount),
+          imdbUrl: `https://www.imdb.com/title/${imdbId}/`,
+        };
+      } catch {
+        // graceful skip
+      }
+    })();
+
+    await Promise.all([malPromise, imdbPromise]);
+
+    const payload = {
+      title: resolvedTitle,
+      year: resolvedYear,
+      anilist: anilistResult,
+      mal: malResult,
+      imdb: imdbResult,
+    };
+
+    unifiedRatingsCache.set(cacheKey, {
+      data: payload,
+      expiresAt: Date.now() + 6 * 60 * 60 * 1000,
+    });
+    res.json(payload);
+  });
+
+  // =========================================================================
   // Admin Auth Endpoints
   // =========================================================================
 

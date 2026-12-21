@@ -29,7 +29,9 @@ export type RatingsCardLayout =
   | 'scoreboard'
   | 'hero_overlay'
   | 'editorial_split'
-  | 'comparison_bars';
+  | 'comparison_bars'
+  | 'hero_score_spotlight'
+  | 'laurel_record';
 
 export type RatingsPlatformKey = 'anilist' | 'mal' | 'imdb' | 'crunchyroll' | 'rotten_tomatoes';
 
@@ -302,13 +304,19 @@ async function drawRatingsBrandMark(
 ): Promise<number> {
   if (!style.showLogo) return 0;
   const logoImg = await loadImageSmart(customLogoUrl || OFFICIAL_LOGO_URL);
-  if (logoImg && logoImg.height > 0) {
-    const targetW = Math.min(200, (logoImg.width / logoImg.height) * maxH);
+  if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+    const logoScale = Math.max(0.6, Math.min(1.8, style.logoScale ?? 1));
+    const effMaxH = maxH * logoScale;
+    const maxW = Math.max(280, Math.round(maxH * 2.4)) * logoScale;
+    const scale = Math.min(maxW / logoImg.width, effMaxH / logoImg.height);
+    const targetW = logoImg.width * scale;
+    const targetH = logoImg.height * scale;
     const drawX = align === 'right' ? anchorX - targetW : anchorX;
+    const drawY = Math.max(8, topY + (maxH - targetH) / 2);
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.65)';
     ctx.shadowBlur = 14;
-    ctx.drawImage(logoImg, drawX, topY, targetW, maxH);
+    ctx.drawImage(logoImg, drawX, drawY, targetW, targetH);
     ctx.restore();
     return targetW;
   }
@@ -733,6 +741,238 @@ export async function renderRatingsCardCanvas(
   const rightX = width - padX;
 
   // -----------------------------------------------------------------------
+  // VIRAL LAYOUT A: hero_score_spotlight (Giant 9.8 / 10 Hero Update Card)
+  // -----------------------------------------------------------------------
+  if (config.layout === 'hero_score_spotlight') {
+    await paintStudioBackground(ctx, width, height, config.theme, {
+      useTextureImage: false,
+      style: config.style,
+    });
+    const bgHero = bannerImg || posterImg;
+    if (bgHero) {
+      drawImageCoverTop(ctx, bgHero, 0, 0, width, Math.round(height * 0.78), 0.16);
+    } else {
+      drawPosterPlaceholder(ctx, 40, 120, width - 80, height * 0.5, accentHex, secondaryHex, displayFont);
+    }
+
+    // Top subtle vignette for brand mark
+    const topV = ctx.createLinearGradient(0, 0, 0, 200);
+    topV.addColorStop(0, 'rgba(8, 10, 16, 0.78)');
+    topV.addColorStop(1, 'rgba(8, 10, 16, 0)');
+    ctx.fillStyle = topV;
+    ctx.fillRect(0, 0, width, 200);
+
+    // Smooth deep obsidian/theme fade across lower half
+    const botV = ctx.createLinearGradient(0, height * 0.34, 0, height);
+    botV.addColorStop(0, 'rgba(7, 9, 14, 0)');
+    botV.addColorStop(0.42, 'rgba(7, 9, 14, 0.84)');
+    botV.addColorStop(0.68, palette.bgStart || '#090B11');
+    botV.addColorStop(1, palette.bgEnd || '#07090F');
+    ctx.fillStyle = botV;
+    ctx.fillRect(0, height * 0.34, width, height * 0.66);
+
+    const logoH = isSquare ? 96 : 118;
+    await drawRatingsBrandMark(ctx, rightX, isSquare ? 26 : 36, logoH, config.brand.customLogoUrl, resolved, 'right');
+
+    // Pick primary highlighted platform (prefer IMDb if enabled with score, else highest/first active, else average)
+    const imdbItem = activePlatforms.find((p) => p.meta.key === 'imdb' && p.score !== null);
+    const primaryItem = imdbItem ?? activePlatforms.find((p) => p.score !== null) ?? activePlatforms[0] ?? null;
+    const spotlightScore = primaryItem?.score ?? average;
+    const scoreText = spotlightScore !== null ? spotlightScore.toFixed(1) : '—';
+    const votesLine = primaryItem?.votesText || '';
+
+    const anchorY = isStory ? height * 0.63 : isSquare ? height * 0.56 : height * 0.59;
+
+    // Centered status pill + platform badge
+    const pillH = isSquare ? 36 : 42;
+    const gap = 12;
+    ctx.font = `800 ${isSquare ? 16 : 18}px ${displayFont}`;
+    const updLabel = (config.badgeText || '').trim() || 'تحديث التقييم';
+    const updW = Math.min(260, ctx.measureText(updLabel).width + 36);
+    const platTagW = primaryItem ? 98 : 0;
+    const groupW = updW + (primaryItem ? gap + platTagW : 0);
+    const groupLeft = width / 2 - groupW / 2;
+
+    if (primaryItem) {
+      drawPlatformBrandTag(ctx, primaryItem.meta, groupLeft, anchorY - pillH / 2, pillH);
+    }
+    drawBadgePill(ctx, updLabel, groupLeft + (primaryItem ? platTagW + gap : 0) + updW / 2, anchorY - pillH / 2, 'center', {
+      bg: 'rgba(12, 14, 22, 0.72)',
+      border: secondaryHex,
+      textColor: '#FFFFFF',
+      fontSize: isSquare ? 15 : 17,
+      height: pillH,
+      padX: 18,
+      maxWidth: 260,
+      fontFamily: displayFont,
+    });
+
+    // GIANT glowing star + score / 10
+    const scoreY = anchorY + (isStory ? 128 : isSquare ? 96 : 112);
+    const bigFontSz = isStory ? 168 : isSquare ? 122 : 148;
+    const subFontSz = isStory ? 62 : isSquare ? 46 : 56;
+    const starR = isStory ? 56 : isSquare ? 40 : 48;
+
+    ctx.save();
+    ctx.font = `900 ${bigFontSz}px ${STUDIO_MONO_FONT_FAMILY}`;
+    const bigW = ctx.measureText(scoreText).width;
+    ctx.font = `900 ${subFontSz}px ${STUDIO_MONO_FONT_FAMILY}`;
+    const slashW = ctx.measureText('/10').width;
+    const totalScoreW = starR * 2 + 22 + bigW + 12 + slashW;
+    let sx = width / 2 - totalScoreW / 2;
+
+    // Gold/accent star with subtle glow
+    ctx.shadowColor = '#F5C518';
+    ctx.shadowBlur = 24;
+    drawFivePointStar(ctx, sx + starR, scoreY - 4, starR, starR * 0.45, '#F5C518');
+    ctx.shadowBlur = 0;
+    sx += starR * 2 + 22;
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = `900 ${bigFontSz}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = hexToRgba(accentHex, 0.45);
+    ctx.shadowBlur = 28;
+    ctx.fillText(scoreText, sx, scoreY);
+    ctx.shadowBlur = 0;
+    sx += bigW + 12;
+
+    ctx.font = `900 ${subFontSz}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = '#F5C518';
+    ctx.fillText('/10', sx, scoreY + bigFontSz * 0.14);
+    ctx.restore();
+
+    // Title & episode/subtitle line
+    let ty = scoreY + (isStory ? 106 : isSquare ? 78 : 92);
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${isStory ? 40 : isSquare ? 28 : 34}px ${displayFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    fillTextCenteredExact(ctx, truncateTextToWidth(ctx, titleText, contentW), width / 2, ty, contentW);
+
+    const subDetails = [subtitleNote || engSub, votesLine].filter(Boolean).join('  ·  ');
+    if (subDetails) {
+      ty += isStory ? 48 : isSquare ? 36 : 42;
+      ctx.font = `700 ${isStory ? 21 : isSquare ? 16 : 19}px ${bodyFont}`;
+      ctx.fillStyle = secondaryHex;
+      fillTextCenteredExact(ctx, truncateTextToWidth(ctx, subDetails, contentW), width / 2, ty, contentW);
+    }
+
+    // Mini secondary strip showing other platforms neatly
+    const others = activePlatforms.filter((p) => p.score !== null && p.meta.key !== primaryItem?.meta.key);
+    if (others.length > 0) {
+      const stripY = ty + (isStory ? 54 : isSquare ? 38 : 44);
+      const pillW = Math.min(220, Math.floor((contentW - (others.length - 1) * 14) / others.length));
+      const stripW = others.length * pillW + (others.length - 1) * 14;
+      let px = width / 2 - stripW / 2;
+      others.forEach((o) => {
+        ctx.save();
+        drawRoundedRect(ctx, px, stripY, pillW, 44, 22);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(o.meta.color, 0.72);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.textBaseline = 'middle';
+        ctx.font = `800 15px ${STUDIO_MONO_FONT_FAMILY}`;
+        ctx.fillStyle = o.meta.color;
+        fillTextCenteredExact(ctx, `${o.meta.shortName}  ${o.displayValue}`, px + pillW / 2, stripY + 23, pillW - 16);
+        ctx.restore();
+        px += pillW + 14;
+      });
+    }
+
+    drawRatingsFooter(ctx, width, height, config.brand.socialHandle, config.brand.socialPlatforms, accentHex, resolved.showFooter);
+    return canvasToPngResult(canvas);
+  }
+
+  // -----------------------------------------------------------------------
+  // VIRAL LAYOUT B: laurel_record (Golden Laurel Wreath Record Card)
+  // -----------------------------------------------------------------------
+  if (config.layout === 'laurel_record') {
+    await paintStudioBackground(ctx, width, height, config.theme, {
+      useTextureImage: false,
+      style: config.style,
+    });
+    const bgHero = bannerImg || posterImg;
+    if (bgHero) {
+      drawImageCoverTop(ctx, bgHero, 0, 0, width, Math.round(height * 0.84), 0.14);
+    } else {
+      drawPosterPlaceholder(ctx, 40, 120, width - 80, height * 0.56, accentHex, secondaryHex, displayFont);
+    }
+
+    const fade = ctx.createLinearGradient(0, height * 0.28, 0, height);
+    fade.addColorStop(0, 'rgba(8, 10, 16, 0.08)');
+    fade.addColorStop(0.45, 'rgba(8, 10, 16, 0.78)');
+    fade.addColorStop(0.75, 'rgba(8, 10, 16, 0.96)');
+    fade.addColorStop(1, palette.bgEnd || '#07090F');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, height * 0.28, width, height * 0.72);
+
+    const logoH = isSquare ? 92 : 114;
+    await drawRatingsBrandMark(ctx, rightX, isSquare ? 26 : 36, logoH, config.brand.customLogoUrl, resolved, 'right');
+
+    const imdbItem = activePlatforms.find((p) => p.meta.key === 'imdb' && p.score !== null);
+    const primaryItem = imdbItem ?? activePlatforms.find((p) => p.score !== null) ?? activePlatforms[0] ?? null;
+    const scoreVal = primaryItem?.score ?? average;
+    const scoreStr = scoreVal === null ? '—' : scoreVal >= 9.95 ? '10' : scoreVal.toFixed(1);
+
+    const laurelY = isStory ? height * 0.52 : isSquare ? height * 0.44 : height * 0.47;
+    const laurelR = isStory ? 110 : isSquare ? 82 : 98;
+
+    drawGoldenLaurelWreath(ctx, width / 2, laurelY, laurelR * 1.28, laurelR * 0.96, '#F5C518');
+
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${isStory ? 96 : isSquare ? 72 : 86}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 18;
+    fillTextCenteredExact(ctx, scoreStr, width / 2, laurelY - 2, laurelR * 1.6);
+    ctx.restore();
+
+    if (primaryItem) {
+      drawPlatformBrandTag(ctx, primaryItem.meta, width / 2 - 48, laurelY + laurelR * 0.56, 32);
+    }
+
+    // Dramatic two-line viral headline
+    let hy = laurelY + laurelR + (isStory ? 64 : isSquare ? 42 : 52);
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${isStory ? 50 : isSquare ? 34 : 42}px ${displayFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    const titleLines = measureLines(ctx, titleText, ctx.font, contentW, 2);
+    for (const line of titleLines) {
+      fillTextCenteredExact(ctx, line, width / 2, hy, contentW);
+      hy += isStory ? 66 : isSquare ? 46 : 56;
+    }
+
+    const viralSub = (config.verdictOverride || '').trim() || subtitleNote || (scoreVal !== null && scoreVal >= 9.5 ? 'من أعلى التقييمات في تاريخ الأنمي!' : autoVerdict.label);
+    ctx.font = `900 ${isStory ? 38 : isSquare ? 26 : 32}px ${displayFont}`;
+    ctx.fillStyle = '#F5C518';
+    for (const line of measureLines(ctx, viralSub, ctx.font, contentW, 2)) {
+      fillTextCenteredExact(ctx, line, width / 2, hy + 8, contentW);
+      hy += isStory ? 52 : isSquare ? 36 : 44;
+    }
+
+    const footMeta = [
+      primaryItem?.votesText,
+      metaLine,
+      sourceNote,
+    ]
+      .filter(Boolean)
+      .slice(0, 2)
+      .join('  ·  ');
+    if (footMeta) {
+      ctx.font = `700 ${isSquare ? 15 : 18}px ${bodyFont}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
+      fillTextCenteredExact(ctx, truncateTextToWidth(ctx, footMeta, contentW), width / 2, height - footerReserve - 24, contentW);
+    }
+
+    drawRatingsFooter(ctx, width, height, config.brand.socialHandle, config.brand.socialPlatforms, accentHex, resolved.showFooter);
+    return canvasToPngResult(canvas);
+  }
+
+  // -----------------------------------------------------------------------
   // LAYOUT 1: hero_overlay (Full-Bleed Poster + Floating Glass Scoreboard)
   // -----------------------------------------------------------------------
   if (config.layout === 'hero_overlay') {
@@ -794,8 +1034,8 @@ export async function renderRatingsCardCanvas(
     ctx.fillRect(0, scrimStart, width, height - scrimStart);
 
     // Header row
-    const headerTop = isSquare ? 24 : 30;
-    const logoH = isSquare ? 56 : 68;
+    const headerTop = isSquare ? 18 : 22;
+    const logoH = isSquare ? 92 : 112;
     const badgeH = isSquare ? 38 : 42;
     await drawRatingsBrandMark(ctx, rightX, headerTop, logoH, config.brand.customLogoUrl, resolved, 'right');
     drawBadgePill(ctx, badgeText, padX, headerTop + (logoH - badgeH) / 2, 'left', {
@@ -915,8 +1155,8 @@ export async function renderRatingsCardCanvas(
   }
 
   // Common Header Row
-  const headerTop = isSquare ? 40 : 48;
-  const logoH = isSquare ? 56 : 68;
+  const headerTop = isSquare ? 24 : 30;
+  const logoH = isSquare ? 94 : 114;
   const badgeH = isSquare ? 36 : 42;
   await drawRatingsBrandMark(ctx, rightX, headerTop, logoH, config.brand.customLogoUrl, resolved, 'right');
   drawBadgePill(ctx, badgeText, padX, headerTop + (logoH - badgeH) / 2, 'left', {
@@ -1575,8 +1815,8 @@ export async function renderRatingsVersusCanvas(
   const footerReserve = resolved.showFooter ? 88 : 42;
 
   // Header row
-  const headerTop = isSquare ? 36 : 46;
-  const logoH = isSquare ? 54 : 66;
+  const headerTop = isSquare ? 22 : 28;
+  const logoH = isSquare ? 88 : 108;
   const badgeH = isSquare ? 36 : 40;
   await drawRatingsBrandMark(ctx, rightX, headerTop, logoH, config.brand.customLogoUrl, resolved, 'right');
   drawBadgePill(ctx, config.badgeText || 'مقارنة التقييمات وجهاً لوجه', padX, headerTop + (logoH - badgeH) / 2, 'left', {
@@ -1864,10 +2104,10 @@ export async function renderTop5RatingsCarouselSlide(
     const padX = isSquare ? 48 : 56;
     const rightX = width - padX;
     const contentW = width - padX * 2;
-    const logoH = isSquare ? 56 : 70;
-    await drawRatingsBrandMark(ctx, rightX, isSquare ? 40 : 52, logoH, config.brand.customLogoUrl, resolved, 'right');
+    const logoH = isSquare ? 94 : 114;
+    await drawRatingsBrandMark(ctx, rightX, isSquare ? 24 : 34, logoH, config.brand.customLogoUrl, resolved, 'right');
 
-    drawBadgePill(ctx, 'كاروسيل التقييمات · TOP 5', padX, (isSquare ? 40 : 52) + (logoH - 40) / 2, 'left', {
+    drawBadgePill(ctx, 'كاروسيل التقييمات · TOP 5', padX, (isSquare ? 24 : 34) + (logoH - 40) / 2, 'left', {
       bg: hexToRgba(accentHex, 0.3),
       border: '#F5C518',
       textColor: '#F5C518',
@@ -1986,6 +2226,524 @@ export function buildTop5RatingsCaption(config: Top5RatingsCarouselConfig, socia
     'اسحب الشرائح لمشاهدة تقييم كل أنمي بالتفصيل!',
     `تابعنا: ${socialHandle}`,
     '#تقييمات_الأنمي #توب_5 #AniList #MyAnimeList #IMDb #OtakuFlQma',
+  ];
+  return lines.join('\n');
+}
+
+// =========================================================================
+// VECTOR HELPERS: 5-Point Star & Golden Laurel Wreath
+// =========================================================================
+
+function drawFivePointStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  fillHex: string
+): void {
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fillHex;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGoldenLaurelWreath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  colorHex: string
+): void {
+  ctx.save();
+  ctx.fillStyle = colorHex;
+  ctx.strokeStyle = colorHex;
+  const leafCount = 9;
+
+  for (const side of [-1, 1]) {
+    // Inner subtle arc stem
+    ctx.beginPath();
+    for (let i = 0; i <= 20; i += 1) {
+      const t = i / 20;
+      const angle = Math.PI * 0.62 - t * Math.PI * 0.92;
+      const px = cx + side * Math.cos(angle) * rx;
+      const py = cy + Math.sin(angle) * ry;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Paired laurel leaves along the curve
+    for (let i = 0; i < leafCount; i += 1) {
+      const t = 0.08 + (i / (leafCount - 1)) * 0.84;
+      const angle = Math.PI * 0.62 - t * Math.PI * 0.92;
+      const lx = cx + side * Math.cos(angle) * rx;
+      const ly = cy + Math.sin(angle) * ry;
+      const leafSize = Math.max(11, Math.min(20, rx * 0.145 * (1 - Math.abs(t - 0.5) * 0.55)));
+      const tangentAngle = Math.atan2(
+        Math.cos(angle) * ry,
+        -side * Math.sin(angle) * rx
+      );
+
+      for (const tilt of [-0.58, 0.58]) {
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(tangentAngle + tilt * side);
+        ctx.beginPath();
+        ctx.ellipse(leafSize * 0.55, 0, leafSize * 0.72, leafSize * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+// =========================================================================
+// STACKED RATINGS LIST INFOGRAPHIC (Matches Reference Styles 1, 2, 3, 4, 5)
+// =========================================================================
+
+export type StackedListVisualPreset =
+  | 'cinematic_strips'
+  | 'top10_capsules'
+  | 'year_votes_stack';
+
+export type StackedListValueMode = 'score' | 'votes';
+
+export interface StackedRatingsRowItem {
+  id: string;
+  title: string;
+  subtitle?: string; // e.g. "الحلقة 1" or "S3 EP13"
+  imageUrl: string | null;
+  yearLabel?: string;
+  score: number | null;
+  votesText?: string; // e.g. "220K" or "900K"
+  accentColor?: string;
+}
+
+export interface StackedRatingsListConfig {
+  preset: StackedListVisualPreset;
+  platformKey: RatingsPlatformKey;
+  valueMode: StackedListValueMode;
+  headerTitle: string;
+  headerSubtitle?: string;
+  badgeText?: string;
+  startRank?: number;
+  items: StackedRatingsRowItem[];
+  aspect: SocialAspectPreset;
+  theme: StudioThemeId;
+  style: StudioStyleConfig;
+  brand: {
+    customLogoUrl?: string | null;
+    socialHandle?: string;
+    socialPlatforms?: string[];
+  };
+}
+
+const CAPSULE_ROW_ACCENTS = [
+  '#E60066',
+  '#F47521',
+  '#E11D48',
+  '#A855F7',
+  '#D97706',
+  '#0284C7',
+  '#059669',
+  '#0EA5E9',
+  '#6366F1',
+  '#EC4899',
+];
+
+export async function renderStackedRatingsListCanvas(
+  config: StackedRatingsListConfig
+): Promise<{ blob: Blob; dataUrl: string }> {
+  await ensureStudioFontsLoaded();
+  const { canvas, ctx, width, height } = createStudioCanvas(config.aspect);
+  const isStory = config.aspect === 'story_9x16';
+  const isSquare = config.aspect === 'square_1x1';
+  const resolved = resolveStudioStyle(config.theme, config.style);
+  const palette = STUDIO_THEME_PALETTES[resolved.theme] ?? STUDIO_THEME_PALETTES.crimson;
+  const accentHex = resolved.accentHex || palette.accentHex;
+  const secondaryHex = palette.secondaryHex || '#F2D27A';
+  const displayFont = getDisplayFontForPreset(resolved.fontPreset);
+  const bodyFont = getBodyFontForPreset(resolved.fontPreset);
+  const platMeta = RATINGS_PLATFORM_META[config.platformKey] || RATINGS_PLATFORM_META.imdb;
+  const startRank = Math.max(1, config.startRank ?? 1);
+
+  const maxRows = config.preset === 'top10_capsules' ? 10 : config.preset === 'year_votes_stack' ? 4 : 5;
+  const rows = config.items.slice(0, maxRows);
+
+  await paintStudioBackground(ctx, width, height, config.theme, {
+    useTextureImage: true,
+    style: config.style,
+  });
+
+  // Preload all row artwork in parallel
+  const loadedImgs = await Promise.all(rows.map((r) => loadImageSmart(r.imageUrl)));
+
+  const padX = config.preset === 'cinematic_strips' ? 0 : isSquare ? 34 : 40;
+  const innerPadX = isSquare ? 34 : 44;
+  const footerReserve = resolved.showFooter ? 78 : 26;
+
+  // Compact Bold Header
+  const headerTop = isSquare ? 18 : 24;
+  const logoH = isSquare ? 78 : 96;
+  const drawnLogoW = await drawRatingsBrandMark(ctx, width - innerPadX, headerTop, logoH, config.brand.customLogoUrl, resolved, 'right');
+
+  const safeRightReserve = Math.max(120, drawnLogoW + 16);
+  const headerTextW = Math.max(260, width - innerPadX * 2 - safeRightReserve - 110);
+  const headerCenterX = innerPadX + 110 + headerTextW / 2;
+  const subParts = [config.headerSubtitle, config.badgeText].filter(Boolean);
+  const titleY = subParts.length > 0 ? headerTop + logoH * 0.34 : headerTop + logoH * 0.5;
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${isStory ? 42 : isSquare ? 28 : 34}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  fillTextCenteredExact(
+    ctx,
+    truncateTextToWidth(ctx, config.headerTitle || 'أعلى الأنميات تقييماً', headerTextW),
+    headerCenterX,
+    titleY,
+    headerTextW
+  );
+
+  let headerBottom = headerTop + logoH + 10;
+  if (subParts.length > 0) {
+    const tagH = 30;
+    const tagY = headerTop + logoH * 0.72;
+    drawPlatformBrandTag(ctx, platMeta, innerPadX, headerTop + (logoH - tagH) / 2, tagH);
+    ctx.font = `700 ${isSquare ? 14 : 16}px ${bodyFont}`;
+    ctx.fillStyle = secondaryHex;
+    fillTextCenteredExact(
+      ctx,
+      truncateTextToWidth(ctx, subParts.join(' · '), headerTextW),
+      headerCenterX,
+      tagY + 1,
+      headerTextW
+    );
+    headerBottom = Math.max(headerBottom, tagY + tagH / 2 + 12);
+  } else {
+    drawPlatformBrandTag(ctx, platMeta, innerPadX, headerTop + (logoH - 30) / 2, 30);
+    headerBottom = headerTop + logoH + 14;
+  }
+
+  const listTop = headerBottom + (isStory ? 12 : 6);
+  const listBottom = height - footerReserve - (isStory ? 16 : 10);
+  const availH = Math.max(200, listBottom - listTop);
+  const n = Math.max(1, rows.length);
+
+  // --- PRESET 1: cinematic_strips (Images 1, 3, 4) ---
+  if (config.preset === 'cinematic_strips') {
+    const rowGap = 4;
+    const rowH = Math.floor((availH - rowGap * (n - 1)) / n);
+
+    rows.forEach((row, idx) => {
+      const y = listTop + idx * (rowH + rowGap);
+      const img = loadedImgs[idx];
+      const rankNum = startRank + idx;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, y, width, rowH);
+      ctx.clip();
+
+      // Background artwork
+      if (img) {
+        drawImageCoverTop(ctx, img, 0, y, width, rowH, 0.2);
+      } else {
+        ctx.fillStyle = '#141824';
+        ctx.fillRect(0, y, width, rowH);
+      }
+
+      // Smooth cinematic gradient fade on left (score) & right (title/rank)
+      const lr = ctx.createLinearGradient(0, y, width, y);
+      lr.addColorStop(0, 'rgba(6, 8, 14, 0.94)');
+      lr.addColorStop(0.28, 'rgba(6, 8, 14, 0.62)');
+      lr.addColorStop(0.55, 'rgba(6, 8, 14, 0.22)');
+      lr.addColorStop(0.84, 'rgba(6, 8, 14, 0.72)');
+      lr.addColorStop(1, 'rgba(6, 8, 14, 0.92)');
+      ctx.fillStyle = lr;
+      ctx.fillRect(0, y, width, rowH);
+
+      // Subtle themed edge divider line at top of each strip
+      ctx.fillStyle = idx === 0 ? '#F5C518' : hexToRgba(accentHex, 0.55);
+      ctx.fillRect(0, y, width, idx === 0 ? 3 : 1.5);
+
+      // LEFT: Score + Platform badge (like Image 1 / 3)
+      const valText =
+        config.valueMode === 'votes'
+          ? row.votesText || '—'
+          : row.score !== null
+            ? row.score >= 9.95
+              ? '10'
+              : row.score.toFixed(1)
+            : '—';
+
+      const scoreFontSz = Math.min(82, Math.max(40, Math.round(rowH * 0.42)));
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.font = `900 ${scoreFontSz}px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(valText, 38, y + rowH * 0.4);
+
+      if (config.valueMode === 'score' && row.score !== null) {
+        const vw = ctx.measureText(valText).width;
+        ctx.font = `800 ${Math.round(scoreFontSz * 0.36)}px ${STUDIO_MONO_FONT_FAMILY}`;
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.fillText('/10', 38 + vw + 8, y + rowH * 0.46);
+      }
+
+      drawPlatformBrandTag(ctx, platMeta, 38, y + rowH * 0.65, Math.min(30, Math.max(22, Math.round(rowH * 0.17))));
+
+      // RIGHT: Rank badge + Anime Title + Subtitle/Episode
+      const rankPillSize = Math.min(46, Math.max(32, Math.round(rowH * 0.28)));
+      const rightEdge = width - 34;
+      ctx.font = `900 ${Math.round(rankPillSize * 0.52)}px ${STUDIO_MONO_FONT_FAMILY}`;
+      drawRoundedRect(ctx, rightEdge - rankPillSize, y + 18, rankPillSize, rankPillSize, rankPillSize / 2);
+      ctx.fillStyle = rankNum === 1 ? '#F5C518' : accentHex;
+      ctx.fill();
+      ctx.fillStyle = rankNum === 1 ? '#121212' : '#FFFFFF';
+      fillTextCenteredExact(ctx, `#${rankNum}`, rightEdge - rankPillSize / 2, y + 18 + rankPillSize / 2 + 1, rankPillSize);
+
+      const titleMaxW = Math.round(width * 0.48);
+      const tFontSz = Math.min(34, Math.max(20, Math.round(rowH * 0.2)));
+      ctx.font = `900 ${tFontSz}px ${displayFont}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextRightExact(
+        ctx,
+        truncateTextToWidth(ctx, row.title, titleMaxW),
+        rightEdge,
+        y + rowH * 0.56,
+        titleMaxW
+      );
+
+      const subInfo = [row.subtitle, row.yearLabel, config.valueMode === 'score' ? row.votesText : '']
+        .filter(Boolean)
+        .join('  ·  ');
+      if (subInfo) {
+        ctx.font = `700 ${Math.min(18, Math.max(13, Math.round(rowH * 0.11)))}px ${bodyFont}`;
+        ctx.fillStyle = secondaryHex;
+        fillTextRightExact(
+          ctx,
+          truncateTextToWidth(ctx, subInfo, titleMaxW),
+          rightEdge,
+          y + rowH * 0.8,
+          titleMaxW
+        );
+      }
+
+      ctx.restore();
+    });
+  }
+
+  // --- PRESET 2: top10_capsules (Image 2 Crunchyroll/MAL Pill List) ---
+  else if (config.preset === 'top10_capsules') {
+    const rowGap = Math.max(6, Math.min(14, Math.round(availH * 0.015)));
+    const rowH = Math.floor((availH - rowGap * (n - 1)) / n);
+    const barW = width - padX * 2;
+
+    rows.forEach((row, idx) => {
+      const y = listTop + idx * (rowH + rowGap);
+      const img = loadedImgs[idx];
+      const rankNum = startRank + idx;
+      const capColor = row.accentColor || CAPSULE_ROW_ACCENTS[idx % CAPSULE_ROW_ACCENTS.length];
+      const r = Math.min(rowH / 2, 26);
+
+      ctx.save();
+      drawRoundedRect(ctx, padX, y, barW, rowH, r);
+      ctx.clip();
+
+      ctx.fillStyle = '#11141E';
+      ctx.fillRect(padX, y, barW, rowH);
+
+      // Middle artwork fading into dark right & colored left pill
+      if (img) {
+        drawImageCoverTop(ctx, img, padX + Math.round(barW * 0.18), y, Math.round(barW * 0.48), rowH, 0.22);
+      }
+
+      const fade = ctx.createLinearGradient(padX, y, padX + barW, y);
+      fade.addColorStop(0, capColor);
+      fade.addColorStop(0.22, capColor);
+      fade.addColorStop(0.36, hexToRgba(capColor, 0.25));
+      fade.addColorStop(0.56, 'rgba(14, 17, 26, 0.45)');
+      fade.addColorStop(0.75, 'rgba(14, 17, 26, 0.94)');
+      fade.addColorStop(1, 'rgba(14, 17, 26, 0.98)');
+      ctx.fillStyle = fade;
+      ctx.fillRect(padX, y, barW, rowH);
+
+      // LEFT Value Pill (9.1 or 900K)
+      const valText =
+        config.valueMode === 'votes'
+          ? row.votesText || '—'
+          : row.score !== null
+            ? row.score.toFixed(1)
+            : '—';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 ${Math.min(40, Math.max(22, Math.round(rowH * 0.48)))}px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextCenteredExact(ctx, valText, padX + barW * 0.125, y + rowH / 2 + 1, barW * 0.22);
+
+      // RIGHT Circular Rank Badge + Title
+      const circleR = Math.round(rowH * 0.4);
+      const cx = padX + barW - circleR - 8;
+      ctx.beginPath();
+      ctx.arc(cx, y + rowH / 2, circleR, 0, Math.PI * 2);
+      ctx.fillStyle = rankNum === 1 ? '#F5C518' : '#FFFFFF';
+      ctx.fill();
+      ctx.font = `900 ${Math.round(circleR * 0.95)}px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = '#121212';
+      fillTextCenteredExact(ctx, String(rankNum), cx, y + rowH / 2 + 1, circleR * 1.8);
+
+      const titleRightX = cx - circleR - 14;
+      const titleMaxW = Math.round(barW * 0.42);
+      ctx.font = `800 ${Math.min(26, Math.max(15, Math.round(rowH * 0.34)))}px ${displayFont}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextRightExact(
+        ctx,
+        truncateTextToWidth(ctx, row.title, titleMaxW),
+        titleRightX,
+        y + rowH / 2 + 1,
+        titleMaxW
+      );
+
+      ctx.restore();
+    });
+  }
+
+  // --- PRESET 3: year_votes_stack (Image 5 Most Rated #Rank / Year / Star+Votes) ---
+  else {
+    const rowGap = isSquare ? 12 : 16;
+    const rowH = Math.floor((availH - rowGap * (n - 1)) / n);
+    const barW = width - padX * 2;
+
+    rows.forEach((row, idx) => {
+      const y = listTop + idx * (rowH + rowGap);
+      const img = loadedImgs[idx];
+      const rankNum = startRank + idx;
+      const pillAccent = row.accentColor || CAPSULE_ROW_ACCENTS[idx % CAPSULE_ROW_ACCENTS.length];
+      const cardR = Math.max(14, resolved.cardRadius);
+
+      ctx.save();
+      drawRoundedRect(ctx, padX, y, barW, rowH, cardR);
+      ctx.clip();
+
+      ctx.fillStyle = '#0B0D14';
+      ctx.fillRect(padX, y, barW, rowH);
+
+      // Right-half wide character artwork
+      const artW = Math.round(barW * 0.56);
+      const artX = padX + barW - artW;
+      if (img) {
+        drawImageCoverTop(ctx, img, artX, y, artW, rowH, 0.16);
+      }
+
+      const artFade = ctx.createLinearGradient(artX, y, artX + artW, y);
+      artFade.addColorStop(0, '#0B0D14');
+      artFade.addColorStop(0.28, 'rgba(11, 13, 20, 0.38)');
+      artFade.addColorStop(0.75, 'rgba(11, 13, 20, 0.05)');
+      artFade.addColorStop(1, 'rgba(11, 13, 20, 0.38)');
+      ctx.fillStyle = artFade;
+      ctx.fillRect(artX, y, artW, rowH);
+
+      // Colored Anime Title Pill across top-right
+      const pillH = Math.min(42, Math.max(30, Math.round(rowH * 0.22)));
+      ctx.font = `900 ${Math.round(pillH * 0.48)}px ${displayFont}`;
+      const maxPillW = barW * 0.64;
+      const labelTxt = truncateTextToWidth(ctx, row.title, maxPillW - 28);
+      const pillW = Math.min(maxPillW, Math.max(150, ctx.measureText(labelTxt).width + 32));
+      drawRoundedRect(ctx, padX + barW - pillW - 18, y + 18, pillW, pillH, pillH / 2);
+      ctx.fillStyle = pillAccent;
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      fillTextCenteredExact(ctx, labelTxt, padX + barW - pillW / 2 - 18, y + 18 + pillH / 2 + 1, pillW - 16);
+
+      // #Rank badge at top-left
+      ctx.font = `900 ${Math.min(44, Math.max(26, Math.round(rowH * 0.24)))}px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = rankNum === 1 ? '#F5C518' : 'rgba(255,255,255,0.92)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`#${rankNum}`, padX + 24, y + 18);
+
+      // Giant Score on left-lower
+      const scoreText = row.score !== null ? row.score.toFixed(1) : '—';
+      const bigSz = Math.min(92, Math.max(48, Math.round(rowH * 0.44)));
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 ${bigSz}px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(scoreText, padX + 24, y + rowH * 0.56);
+
+      // Star + Vote Count next to score
+      const starX = padX + 24 + Math.max(155, ctx.measureText(scoreText).width + 46);
+      const starR = Math.min(26, Math.max(16, Math.round(rowH * 0.14)));
+      drawFivePointStar(ctx, starX, y + rowH * 0.48, starR, starR * 0.44, '#F5C518');
+      if (row.votesText) {
+        ctx.font = `800 ${Math.min(22, Math.max(14, Math.round(rowH * 0.115)))}px ${STUDIO_MONO_FONT_FAMILY}`;
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        fillTextCenteredExact(ctx, `(${row.votesText})`, starX, y + rowH * 0.69, 130);
+      }
+
+      // Year / Subtitle line at bottom-left
+      const metaBottom = [row.yearLabel ? `سنة ${row.yearLabel}` : '', row.subtitle]
+        .filter(Boolean)
+        .join('  ·  ');
+      if (metaBottom) {
+        ctx.textAlign = 'left';
+        ctx.font = `800 ${Math.min(20, Math.max(13, Math.round(rowH * 0.105)))}px ${displayFont}`;
+        ctx.fillStyle = secondaryHex;
+        ctx.fillText(truncateTextToWidth(ctx, metaBottom, barW * 0.44), padX + 24, y + rowH * 0.85);
+      }
+
+      ctx.restore();
+
+      ctx.strokeStyle = idx === 0 ? hexToRgba('#F5C518', 0.65) : hexToRgba(pillAccent, 0.45);
+      ctx.lineWidth = idx === 0 ? 2.5 : 1.5;
+      drawRoundedRect(ctx, padX, y, barW, rowH, cardR);
+      ctx.stroke();
+    });
+  }
+
+  drawRatingsFooter(ctx, width, height, config.brand.socialHandle, config.brand.socialPlatforms, accentHex, resolved.showFooter);
+  return canvasToPngResult(canvas);
+}
+
+function contentWidthForHeader(width: number, innerPadX: number): number {
+  return Math.max(200, width - innerPadX * 2 - 140);
+}
+
+export function buildStackedRatingsListCaption(
+  config: StackedRatingsListConfig,
+  socialHandle: string
+): string {
+  const platName = RATINGS_PLATFORM_META[config.platformKey]?.fullName || 'IMDb';
+  const startRank = Math.max(1, config.startRank ?? 1);
+  const lines = [
+    `📊 ${config.headerTitle || 'أعلى الأنميات تقييماً'} (${platName})`,
+    '',
+    ...config.items.map((item, idx) => {
+      const rank = startRank + idx;
+      const val =
+        config.valueMode === 'votes'
+          ? item.votesText || '—'
+          : item.score !== null
+            ? `${item.score.toFixed(1)} / 10`
+            : '—';
+      const extra = [item.subtitle, item.yearLabel].filter(Boolean).join(' · ');
+      return `${rank}. ${item.title} — ${val}${extra ? ` (${extra})` : ''}`;
+    }),
+    '',
+    'أي أنمي منهم يستحق المركز الأول برأيك؟ شاركنا بالتعليقات!',
+    `تابعنا: ${socialHandle}`,
+    `#تقييمات_الأنمي #${platName.replace(/\s+/g, '')} #OtakuFlQma`,
   ];
   return lines.join('\n');
 }

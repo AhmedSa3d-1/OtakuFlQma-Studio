@@ -16,32 +16,42 @@ import {
   Plus,
   RefreshCw,
   Scan,
-  Search,
   Share2,
+  ArrowDown,
+  ArrowUp,
+  ListOrdered,
   Shuffle,
   Sparkles,
   Star,
   Swords,
   Trash2,
+  TrendingUp,
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioPresetRecord, StudioQueueItemRecord } from '../../firebase/studioStore';
 import type { AnimeItem } from '../../types/anime';
-import { getDisplayTitle, normalizeSearchText } from '../../utils/animeFilter';
+import { getDisplayTitle } from '../../utils/animeFilter';
 import {
   buildRatingsCaption,
   buildRatingsVersusCaption,
+  buildStackedRatingsListCaption,
   buildTop5RatingsCaption,
   computeUnifiedAverage,
   getVerdictForScore,
   RATINGS_PLATFORM_META,
   renderRatingsCardCanvas,
   renderRatingsVersusCanvas,
+  renderStackedRatingsListCanvas,
   renderTop5RatingsCarouselSlide,
   type RatingsCardConfig,
   type RatingsCardLayout,
+  type RatingsPlatformKey,
   type RatingsVersusConfig,
+  type StackedListValueMode,
+  type StackedListVisualPreset,
+  type StackedRatingsListConfig,
+  type StackedRatingsRowItem,
   type Top5RatingsCarouselConfig,
   type Top5RatingsItemInput,
   type VersusAnimeEntry,
@@ -54,9 +64,22 @@ import {
 } from '../../utils/socialStudioTypes';
 import type { SeasonOption } from '../../utils/season';
 import { createZipBlob, triggerBlobDownload, type ZipEntryInput } from '../../utils/zipBuilder';
+import {
+  fetchFreeAnimeRatings,
+  type UnifiedAnimeSearchResult,
+} from '../../utils/freeAnimeApi';
+import { GlobalAnimeSearchBox } from './GlobalAnimeSearchBox';
+import { MultiPlatformCaptionBox } from './MultiPlatformCaptionBox';
 import { StudioPresetsQueuePanel } from './StudioPresetsQueuePanel';
 import { StudioStyleControls } from './StudioStyleControls';
 import { useStudioAnimeCatalog } from './useStudioAnimeCatalog';
+import { useStudioUndoHistory } from '../../hooks/useStudioUndoHistory';
+import {
+  buildSeasonEpisodesCaption,
+  renderSeasonEpisodesChartCanvas,
+  type EpisodeScorePoint,
+  type SeasonEpisodesChartConfig,
+} from '../../utils/seasonEpisodesChartRenderer';
 
 interface AdminRatingsStudioProps {
   seasons: SeasonOption[];
@@ -66,7 +89,12 @@ interface AdminRatingsStudioProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-type RatingsStudioMode = 'single' | 'versus' | 'top5_carousel';
+type RatingsStudioMode =
+  | 'single'
+  | 'stacked_list'
+  | 'versus'
+  | 'top5_carousel'
+  | 'season_episodes_chart';
 
 interface ImdbApiResponse {
   found: boolean;
@@ -102,9 +130,21 @@ const MODE_OPTIONS: ReadonlyArray<{
   subtitle: string;
   Icon: typeof Star;
 }> = [
-  { id: 'single', label: 'تقييم أنمي واحد', subtitle: 'AniList · MAL · IMDb + المزيد', Icon: Star },
+  { id: 'stacked_list', label: 'قائمة متراصة (إنفوجرافيك)', subtitle: 'شرائط · توب 10 · سنة وأصوات', Icon: ListOrdered },
+  { id: 'season_episodes_chart', label: 'تقييمات حلقات الموسم', subtitle: 'منحنى حلقة بحلقة', Icon: TrendingUp },
+  { id: 'single', label: 'تقييم أنمي / حلقة', subtitle: '9.8 عملاق · إكليل غار · بطاقات', Icon: Star },
   { id: 'versus', label: 'مقارنة أنميين VS', subtitle: 'مواجهة تقييمات وجهاً لوجه', Icon: Swords },
   { id: 'top5_carousel', label: 'كاروسيل توب 5 تلقائي', subtitle: 'غلاف + أعلى 5 أنميات بالموسم', Icon: Images },
+];
+
+const STACKED_PRESET_OPTIONS: ReadonlyArray<{
+  id: StackedListVisualPreset;
+  label: string;
+  subtitle: string;
+}> = [
+  { id: 'cinematic_strips', label: 'شرائط سينمائية', subtitle: 'حتى 5 أنميات / حلقات' },
+  { id: 'top10_capsules', label: 'كبسولات توب 10', subtitle: 'حتى 10 صفوف ملوّنة' },
+  { id: 'year_votes_stack', label: 'الترتيب + السنة والأصوات', subtitle: 'حتى 4 بطاقات درامية' },
 ];
 
 const LAYOUT_OPTIONS: ReadonlyArray<{
@@ -112,6 +152,8 @@ const LAYOUT_OPTIONS: ReadonlyArray<{
   label: string;
   subtitle: string;
 }> = [
+  { id: 'hero_score_spotlight', label: 'الرقم العملاق (9.8)', subtitle: 'خلفية كاملة + نجمة ذهبية' },
+  { id: 'laurel_record', label: 'إكليل الغار (إنجاز)', subtitle: 'تقييم قياسي بإطار ذهبي' },
   { id: 'scoreboard', label: 'لوحة التقييمات', subtitle: 'بوستر + بطاقات + متوسط' },
   { id: 'hero_overlay', label: 'بوستر كامل', subtitle: 'خلفية سينمائية + أرقام عائمة' },
   { id: 'editorial_split', label: 'انقسام مجلة', subtitle: 'بوستر جانبي + أشرطة أفقية' },
@@ -299,13 +341,14 @@ export function AdminRatingsStudio({
   const [showSafeZones, setShowSafeZones] = useState(false);
   const [multiAspectPreview, setMultiAspectPreview] = useState(Boolean(initialPrefs.multiAspectPreview));
   const [autoFetchImdb, setAutoFetchImdb] = useState(initialPrefs.autoFetchImdb !== false);
-  const [searchTerm, setSearchTerm] = useState('');
   const quickEnqueueRef = useRef<(() => Promise<void>) | null>(null);
   const posterInputRef = useRef<HTMLInputElement | null>(null);
   const initializedRef = useRef(false);
 
   // Single anime metadata fields
   const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(null);
+  const [selectedMalId, setSelectedMalId] = useState<number | null>(null);
+  const [allRatingsLoading, setAllRatingsLoading] = useState(false);
   const [animeTitle, setAnimeTitle] = useState('');
   const [englishTitle, setEnglishTitle] = useState('');
   const [posterUrl, setPosterUrl] = useState('');
@@ -337,7 +380,6 @@ export function AdminRatingsStudio({
   const [imdbVotes, setImdbVotes] = useState('');
   const [imdbRank, setImdbRank] = useState('');
   const [imdbFoundUrl, setImdbFoundUrl] = useState<string | null>(null);
-  const [imdbLoading, setImdbLoading] = useState(false);
 
   // Optional Extra Platforms: Crunchyroll & Rotten Tomatoes
   const [crEnabled, setCrEnabled] = useState(false);
@@ -390,6 +432,40 @@ export function AdminRatingsStudio({
   const [top5ImdbMap, setTop5ImdbMap] = useState<Record<number, number>>({});
   const [top5FetchingImdb, setTop5FetchingImdb] = useState(false);
 
+  // Stacked Ratings List Infographic Mode state
+  const [stackedPreset, setStackedPreset] = useState<StackedListVisualPreset>('cinematic_strips');
+  const [stackedPlatform, setStackedPlatform] = useState<RatingsPlatformKey>('imdb');
+  const [stackedValueMode, setStackedValueMode] = useState<StackedListValueMode>('score');
+  const [stackedHeaderTitle, setStackedHeaderTitle] = useState('أعلى الأنميات تقييماً');
+  const [stackedHeaderSubtitle, setStackedHeaderSubtitle] = useState('تقييمات حقيقية عبر المنصات العالمية');
+  const [stackedBadge, setStackedBadge] = useState('');
+  const [stackedStartRank, setStackedStartRank] = useState(1);
+  const [stackedRows, setStackedRows] = useState<StackedRatingsRowItem[]>([]);
+  const [stackedFetchingAll, setStackedFetchingAll] = useState(false);
+  const stackedSeededRef = useRef(false);
+
+  // Season Episodes Rating Chart state
+  const [chartAnimeTitle, setChartAnimeTitle] = useState('أنمي الموسم');
+  const [chartSubtitle, setChartSubtitle] = useState('منحنى تقييم الحلقات حلقة بحلقة');
+  const [chartPlatform, setChartPlatform] = useState('IMDb');
+  const [chartImageUrl, setChartImageUrl] = useState('');
+  const [chartEpisodes, setChartEpisodes] = useState<EpisodeScorePoint[]>([
+    { episode: 1, score: 8.4 },
+    { episode: 2, score: 8.1 },
+    { episode: 3, score: 8.6 },
+    { episode: 4, score: 8.9 },
+    { episode: 5, score: 8.3 },
+    { episode: 6, score: 9.1 },
+    { episode: 7, score: 8.7 },
+    { episode: 8, score: 9.4 },
+    { episode: 9, score: 9.0 },
+    { episode: 10, score: 9.2 },
+    { episode: 11, score: 9.6 },
+    { episode: 12, score: 9.5 },
+  ]);
+
+  const styleHistory = useStudioUndoHistory(style, setStyle, { limit: 25 });
+
   // Preview & Export
   const [rendering, setRendering] = useState(false);
   const [batchExporting, setBatchExporting] = useState(false);
@@ -438,50 +514,93 @@ export function AdminRatingsStudio({
     []
   );
 
-  // Live IMDb fetch helper for single mode
-  const handleFetchSingleImdb = useCallback(
-    async (overrideTitle?: string, overrideYear?: string, silent = false) => {
-      const targetTitle = (overrideTitle ?? (englishTitle || animeTitle)).trim();
-      const targetYear = (overrideYear ?? yearLabel).trim();
-      if (!targetTitle) {
-        if (!silent) onToast('error', 'أدخل اسم الأنمي بالإنجليزية أو اختر أنمي أولاً.');
+  // Unified FREE Ratings Fetch (AniList GraphQL + Jikan v4 MAL + IMDb Cinemeta)
+  const handleFetchAllFreeRatings = useCallback(
+    async (
+      opts?: {
+        anilistId?: number | null;
+        malId?: number | null;
+        title?: string;
+        year?: string | number | null;
+      },
+      silent = false
+    ) => {
+      const targetTitle = (opts?.title ?? (englishTitle || animeTitle)).trim();
+      const targetYear = opts?.year ?? (yearLabel.trim() || null);
+      const targetAlId = opts?.anilistId ?? selectedAnimeId;
+      const targetMalId = opts?.malId ?? selectedMalId;
+
+      if (!targetTitle && !targetAlId && !targetMalId) {
+        if (!silent) onToast('error', 'اختر أنمي أو اكتب اسمه أولاً.');
         return;
       }
-      setImdbLoading(true);
+
+      setAllRatingsLoading(true);
       try {
-        const res = await fetchLiveImdbRating(targetTitle, targetYear);
-        if (res.found && typeof res.rating === 'number' && res.rating > 0) {
+        const res = await fetchFreeAnimeRatings({
+          anilistId: targetAlId,
+          malId: targetMalId,
+          title: targetTitle,
+          year: targetYear,
+        });
+
+        let updatedCount = 0;
+
+        if (res.anilist.score !== null && res.anilist.score > 0) {
+          setAnilistEnabled(true);
+          setAnilistScoreRaw(res.anilist.score.toFixed(1));
+          if (res.anilist.votesFormatted) setAnilistVotes(res.anilist.votesFormatted);
+          updatedCount += 1;
+        }
+
+        if (res.mal.score !== null && res.mal.score > 0) {
+          setMalEnabled(true);
+          setMalScoreRaw(res.mal.score.toFixed(2));
+          if (res.mal.votesFormatted) setMalVotes(res.mal.votesFormatted);
+          if (res.mal.rank) setMalRank(`#${res.mal.rank}`);
+          if (res.mal.malId) setSelectedMalId(res.mal.malId);
+          updatedCount += 1;
+        }
+
+        if (res.imdb.found && res.imdb.rating !== null && res.imdb.rating > 0) {
           setImdbEnabled(true);
-          setImdbScoreRaw(res.rating.toFixed(1));
-          if (res.votesFormatted) setImdbVotes(`${res.votesFormatted} تقييم`);
-          setImdbFoundUrl(res.imdbUrl || null);
-          if (!silent) {
-            onToast('success', `تم جلب تقييم IMDb تلقائياً: ${res.rating.toFixed(1)} / 10`);
-          }
-        } else {
-          setImdbFoundUrl(res.imdbUrl || null);
-          if (!silent) {
-            onToast('error', 'لم يُعثر على تقييم IMDb لهذا العنوان — يمكنك إدخاله يدوياً.');
+          setImdbScoreRaw(res.imdb.rating.toFixed(1));
+          if (res.imdb.votesFormatted) setImdbVotes(res.imdb.votesFormatted);
+          setImdbFoundUrl(res.imdb.imdbUrl || null);
+          updatedCount += 1;
+        } else if (res.imdb.imdbUrl) {
+          setImdbFoundUrl(res.imdb.imdbUrl);
+        }
+
+        if (!silent) {
+          if (updatedCount > 0) {
+            onToast(
+              'success',
+              `تم جلب تقييمات ${updatedCount} من أصل 3 منصات مجاناً (AniList · MAL · IMDb).`
+            );
+          } else {
+            onToast('error', 'لم يتم العثور على تقييمات إضافية — يمكنك إدخالها يدوياً.');
           }
         }
       } catch (err) {
         if (!silent) {
-          onToast('error', (err as Error).message || 'تعذر جلب تقييم IMDb.');
+          onToast('error', (err as Error).message || 'تعذر جلب التقييمات المجانية.');
         }
       } finally {
-        setImdbLoading(false);
+        setAllRatingsLoading(false);
       }
     },
-    [englishTitle, animeTitle, yearLabel, onToast]
+    [englishTitle, animeTitle, yearLabel, selectedAnimeId, selectedMalId, onToast]
   );
 
   const applyAnimeItem = useCallback(
-    (anime: AnimeItem, shouldFetchImdb = autoFetchImdb) => {
+    (anime: AnimeItem, shouldFetchAll = autoFetchImdb) => {
       const titles = getDisplayTitle(anime);
       const eng = anime.title.english || anime.title.romaji || '';
       const yr = String(anime.startDate.year || anime.seasonYear || '');
 
       setSelectedAnimeId(anime.id);
+      setSelectedMalId(anime.malId ?? null);
       setAnimeTitle(titles.primary);
       setEnglishTitle(eng);
       setPosterUrl(anime.coverImage || '');
@@ -506,11 +625,61 @@ export function AdminRatingsStudio({
       setImdbRank('');
       setImdbFoundUrl(null);
 
-      if (shouldFetchImdb && (eng || titles.primary)) {
-        void handleFetchSingleImdb(eng || titles.primary, yr, true);
+      if (shouldFetchAll && (eng || titles.primary)) {
+        void handleFetchAllFreeRatings(
+          {
+            anilistId: anime.id,
+            malId: anime.malId ?? null,
+            title: eng || titles.primary,
+            year: yr,
+          },
+          true
+        );
       }
     },
-    [autoFetchImdb, handleFetchSingleImdb]
+    [autoFetchImdb, handleFetchAllFreeRatings]
+  );
+
+  const applySearchResult = useCallback(
+    (res: UnifiedAnimeSearchResult) => {
+      if (res.rawInternal) {
+        applyAnimeItem(res.rawInternal, autoFetchImdb);
+        onToast('success', `تم اختيار "${res.titlePrimary}" وجارٍ تحديث التقييمات المجانية.`);
+        return;
+      }
+      setSelectedAnimeId(res.id);
+      setSelectedMalId(res.idMal);
+      setAnimeTitle(res.titlePrimary);
+      setEnglishTitle(res.titleEnglish || res.titleRomaji || '');
+      setPosterUrl(res.coverImage || '');
+      setBannerUrl(res.bannerImage || '');
+      setFormatLabel(res.format || 'TV');
+      setYearLabel(res.year ? String(res.year) : '');
+      setStudioName(res.studio || '');
+      setEpisodesLabel(res.episodes ? `${res.episodes} حلقة` : '');
+      setAnilistScoreRaw(res.anilistScore !== null ? res.anilistScore.toFixed(1) : '');
+      setAnilistVotes(formatCompactCount(res.anilistPopularity));
+      setAnilistRank('');
+      setMalScoreRaw('');
+      setMalVotes('');
+      setMalRank('');
+      setImdbScoreRaw('');
+      setImdbVotes('');
+      setImdbRank('');
+      setImdbFoundUrl(null);
+
+      onToast('success', `تم استيراد "${res.titlePrimary}" من AniList — جارٍ جلب MAL وIMDb...`);
+      void handleFetchAllFreeRatings(
+        {
+          anilistId: res.id,
+          malId: res.idMal,
+          title: res.titleEnglish || res.titleRomaji || res.titlePrimary,
+          year: res.year,
+        },
+        true
+      );
+    },
+    [applyAnimeItem, autoFetchImdb, handleFetchAllFreeRatings, onToast]
   );
 
   const applyVersusAnime = useCallback(
@@ -539,6 +708,57 @@ export function AdminRatingsStudio({
     []
   );
 
+  const applyVersusSearchResult = useCallback(
+    (side: 'A' | 'B', res: UnifiedAnimeSearchResult) => {
+      if (res.rawInternal) {
+        applyVersusAnime(side, res.rawInternal);
+      } else {
+        const entry: VersusAnimeEntry = {
+          title: res.titlePrimary,
+          englishTitle: res.titleEnglish || res.titleRomaji || undefined,
+          posterImageUrl: res.coverImage || null,
+          studioName: res.studio || undefined,
+          yearLabel: res.year ? String(res.year) : undefined,
+          anilist: res.anilistScore,
+          mal: res.malScore,
+          imdb: null,
+          crunchyroll: null,
+          rottenTomatoes: null,
+        };
+        if (side === 'A') {
+          setVsIdA(res.id);
+          setVsEntryA(entry);
+        } else {
+          setVsIdB(res.id);
+          setVsEntryB(entry);
+        }
+      }
+      // Enrich all 3 free ratings for this side automatically
+      const setLoading = side === 'A' ? setVsLoadingImdbA : setVsLoadingImdbB;
+      setLoading(true);
+      void fetchFreeAnimeRatings({
+        anilistId: res.id,
+        malId: res.idMal,
+        title: res.titleEnglish || res.titleRomaji || res.titlePrimary,
+        year: res.year,
+      })
+        .then((ratings) => {
+          const patch: Partial<VersusAnimeEntry> = {};
+          if (ratings.anilist.score !== null) patch.anilist = ratings.anilist.score;
+          if (ratings.mal.score !== null) patch.mal = ratings.mal.score;
+          if (ratings.imdb.rating !== null) patch.imdb = ratings.imdb.rating;
+          if (side === 'A') setVsEntryA((p) => ({ ...p, ...patch }));
+          else setVsEntryB((p) => ({ ...p, ...patch }));
+          onToast('success', `تم تحديث تقييمات "${res.titlePrimary}" من API المجاني.`);
+        })
+        .catch(() => {
+          // keep initial values
+        })
+        .finally(() => setLoading(false));
+    },
+    [applyVersusAnime, onToast]
+  );
+
   const handleFetchVersusImdb = async (side: 'A' | 'B') => {
     const target = side === 'A' ? vsEntryA : vsEntryB;
     const setLoading = side === 'A' ? setVsLoadingImdbA : setVsLoadingImdbB;
@@ -546,16 +766,24 @@ export function AdminRatingsStudio({
     if (!query) return;
     setLoading(true);
     try {
-      const res = await fetchLiveImdbRating(query, target.yearLabel);
-      if (res.found && typeof res.rating === 'number' && res.rating > 0) {
-        if (side === 'A') setVsEntryA((p) => ({ ...p, imdb: res.rating ?? null }));
-        else setVsEntryB((p) => ({ ...p, imdb: res.rating ?? null }));
-        onToast('success', `تم جلب IMDb لـ "${target.title}": ${res.rating.toFixed(1)}`);
+      const res = await fetchFreeAnimeRatings({
+        anilistId: side === 'A' ? vsIdA : vsIdB,
+        title: query,
+        year: target.yearLabel,
+      });
+      const patch: Partial<VersusAnimeEntry> = {};
+      if (res.anilist.score !== null) patch.anilist = res.anilist.score;
+      if (res.mal.score !== null) patch.mal = res.mal.score;
+      if (res.imdb.rating !== null) patch.imdb = res.imdb.rating;
+      if (Object.keys(patch).length > 0) {
+        if (side === 'A') setVsEntryA((p) => ({ ...p, ...patch }));
+        else setVsEntryB((p) => ({ ...p, ...patch }));
+        onToast('success', `تم تحديث تقييمات "${target.title}" (AniList · MAL · IMDb).`);
       } else {
-        onToast('error', `لم يُعثر على تقييم IMDb لـ "${target.title}".`);
+        onToast('error', `لم يُعثر على تقييمات إضافية لـ "${target.title}".`);
       }
     } catch (err) {
-      onToast('error', (err as Error).message || 'تعذر جلب IMDb.');
+      onToast('error', (err as Error).message || 'تعذر جلب التقييمات.');
     } finally {
       setLoading(false);
     }
@@ -646,18 +874,6 @@ export function AdminRatingsStudio({
     }
   };
 
-  const filteredSearchItems = useMemo(() => {
-    const q = normalizeSearchText(searchTerm);
-    if (!q) return items.slice(0, 40);
-    return items
-      .filter((item) => {
-        const hay = normalizeSearchText(
-          `${item.arabicTitle || ''} ${item.title.english || ''} ${item.title.romaji || ''} ${item.studios.join(' ')}`
-        );
-        return hay.includes(q);
-      })
-      .slice(0, 40);
-  }, [items, searchTerm]);
 
   const buildSingleConfig = useCallback(
     (targetAspect: SocialAspectPreset): RatingsCardConfig => ({
@@ -803,8 +1019,210 @@ export function AdminRatingsStudio({
     [top5Title, top5Subtitle, top5Items, top5Countdown, style, customLogoUrl, socialHandle]
   );
 
+  // Seed stacked list rows automatically on first catalog load
+  useEffect(() => {
+    if (stackedSeededRef.current || sortedByScore.length === 0) return;
+    stackedSeededRef.current = true;
+    const seed = sortedByScore.slice(0, 5).map((anime) => {
+      const titles = getDisplayTitle(anime);
+      const rawAl = normalizeAnimeAniListScore(anime);
+      const mal = anime.crossSource?.malScore ?? null;
+      const votesCount = anime.crossSource?.malScoredBy ?? anime.crossSource?.anilistPopularity ?? anime.popularity ?? null;
+      return {
+        id: `row_${anime.id}`,
+        title: titles.primary,
+        subtitle: anime.studios[0] || '',
+        imageUrl: anime.bannerImage || anime.coverImage || null,
+        yearLabel: String(anime.startDate.year || anime.seasonYear || ''),
+        score: mal ?? rawAl,
+        votesText: formatCompactCount(votesCount).replace(' تقييم', ''),
+      };
+    });
+    setStackedRows(seed);
+  }, [sortedByScore]);
+
+  const handleAutoFillStackedFromSeason = (count: number) => {
+    const next = sortedByScore.slice(0, count).map((anime) => {
+      const titles = getDisplayTitle(anime);
+      const al = normalizeAnimeAniListScore(anime);
+      const mal = anime.crossSource?.malScore ?? null;
+      const votesCount = anime.crossSource?.malScoredBy ?? anime.crossSource?.anilistPopularity ?? anime.popularity ?? null;
+      const pickedScore = stackedPlatform === 'anilist' ? al : mal ?? al;
+      return {
+        id: `row_${anime.id}_${Date.now()}`,
+        title: titles.primary,
+        subtitle: anime.studios[0] || '',
+        imageUrl: anime.bannerImage || anime.coverImage || null,
+        yearLabel: String(anime.startDate.year || anime.seasonYear || ''),
+        score: pickedScore,
+        votesText: formatCompactCount(votesCount).replace(' تقييم', ''),
+      };
+    });
+    setStackedRows(next);
+    onToast('success', `تمت تعبئة أعلى ${next.length} أنميات في القائمة.`);
+  };
+
+  const handleAddSearchResultToStacked = (res: UnifiedAnimeSearchResult) => {
+    const maxAllowed = stackedPreset === 'top10_capsules' ? 10 : stackedPreset === 'year_votes_stack' ? 4 : 5;
+    const newId = `row_${res.id}_${Date.now()}`;
+    const initialScore = stackedPlatform === 'anilist' ? res.anilistScore : res.malScore ?? res.anilistScore;
+    const newRow: StackedRatingsRowItem = {
+      id: newId,
+      title: res.titlePrimary,
+      subtitle: res.studio || '',
+      imageUrl: res.bannerImage || res.coverImage || null,
+      yearLabel: res.year ? String(res.year) : '',
+      score: initialScore,
+      votesText: formatCompactCount(res.malScoredBy ?? res.anilistPopularity).replace(' تقييم', ''),
+    };
+    setStackedRows((prev) => [...prev.slice(0, maxAllowed - 1), newRow]);
+
+    // Auto-fetch live free ratings for the added anime
+    void fetchFreeAnimeRatings({
+      anilistId: res.id,
+      malId: res.idMal,
+      title: res.titleEnglish || res.titleRomaji || res.titlePrimary,
+      year: res.year,
+    })
+      .then((ratings) => {
+        setStackedRows((prev) =>
+          prev.map((row) => {
+            if (row.id !== newId) return row;
+            const liveScore =
+              stackedPlatform === 'imdb'
+                ? ratings.imdb.rating ?? row.score
+                : stackedPlatform === 'mal'
+                  ? ratings.mal.score ?? row.score
+                  : stackedPlatform === 'anilist'
+                    ? ratings.anilist.score ?? row.score
+                    : row.score;
+            const liveVotes =
+              stackedPlatform === 'imdb'
+                ? ratings.imdb.votesFormatted
+                : stackedPlatform === 'mal'
+                  ? ratings.mal.votesFormatted
+                  : ratings.anilist.votesFormatted;
+            return {
+              ...row,
+              score: liveScore,
+              votesText: liveVotes ? liveVotes.replace(' تقييم', '') : row.votesText,
+            };
+          })
+        );
+      })
+      .catch(() => {
+        // keep initial values
+      });
+  };
+
+  const handleFetchStackedRatingsFree = async () => {
+    if (stackedRows.length === 0) return;
+    setStackedFetchingAll(true);
+    let updated = 0;
+    try {
+      const nextRows = [...stackedRows];
+      for (let i = 0; i < nextRows.length; i += 1) {
+        const row = nextRows[i];
+        try {
+          const res = await fetchFreeAnimeRatings({
+            title: row.title,
+            year: row.yearLabel || null,
+          });
+          const liveScore =
+            stackedPlatform === 'imdb'
+              ? res.imdb.rating
+              : stackedPlatform === 'mal'
+                ? res.mal.score
+                : stackedPlatform === 'anilist'
+                  ? res.anilist.score
+                  : res.mal.score ?? res.anilist.score;
+          const liveVotes =
+            stackedPlatform === 'imdb'
+              ? res.imdb.votesFormatted
+              : stackedPlatform === 'mal'
+                ? res.mal.votesFormatted
+                : res.anilist.votesFormatted;
+          if (liveScore !== null && liveScore > 0) {
+            nextRows[i] = {
+              ...row,
+              score: liveScore,
+              votesText: liveVotes ? liveVotes.replace(' تقييم', '') : row.votesText,
+            };
+            updated += 1;
+          }
+        } catch {
+          // continue next row
+        }
+      }
+      setStackedRows(nextRows);
+      onToast(
+        updated > 0 ? 'success' : 'error',
+        updated > 0
+          ? `تم تحديث تقييمات ${updated} من ${nextRows.length} صفوف من API المجاني.`
+          : 'لم يتم العثور على تقييمات إضافية للصفوف الحالية.'
+      );
+    } finally {
+      setStackedFetchingAll(false);
+    }
+  };
+
+  const buildStackedConfig = useCallback(
+    (targetAspect: SocialAspectPreset): StackedRatingsListConfig => ({
+      preset: stackedPreset,
+      platformKey: stackedPlatform,
+      valueMode: stackedValueMode,
+      headerTitle: stackedHeaderTitle.trim() || 'أعلى الأنميات تقييماً',
+      headerSubtitle: stackedHeaderSubtitle.trim() || undefined,
+      badgeText: stackedBadge.trim() || undefined,
+      startRank: stackedStartRank,
+      items: stackedRows,
+      aspect: targetAspect,
+      theme: style.theme,
+      style,
+      brand: {
+        customLogoUrl,
+        socialHandle,
+        socialPlatforms: ['Facebook', 'Instagram', 'Threads'],
+      },
+    }),
+    [
+      stackedPreset,
+      stackedPlatform,
+      stackedValueMode,
+      stackedHeaderTitle,
+      stackedHeaderSubtitle,
+      stackedBadge,
+      stackedStartRank,
+      stackedRows,
+      style,
+      customLogoUrl,
+      socialHandle,
+    ]
+  );
+
+  const buildEpisodesChartConfig = useCallback(
+    (targetAspect: SocialAspectPreset): SeasonEpisodesChartConfig => ({
+      animeTitle: chartAnimeTitle.trim() || animeTitle.trim() || 'تقييمات حلقات الموسم',
+      seasonSubtitle: chartSubtitle.trim() || 'منحنى تقييم الحلقات حلقة بحلقة',
+      platformLabel: chartPlatform.trim() || 'IMDb',
+      imageUrl: chartImageUrl.trim() || bannerUrl || posterUrl || null,
+      episodes: chartEpisodes,
+      aspect: targetAspect,
+      theme: style.theme,
+      style,
+      brand: { customLogoUrl, socialHandle },
+    }),
+    [chartAnimeTitle, animeTitle, chartSubtitle, chartPlatform, chartImageUrl, bannerUrl, posterUrl, chartEpisodes, style, customLogoUrl, socialHandle]
+  );
+
   const renderForAspect = useCallback(
     async (targetAspect: SocialAspectPreset) => {
+      if (studioMode === 'season_episodes_chart') {
+        return renderSeasonEpisodesChartCanvas(buildEpisodesChartConfig(targetAspect));
+      }
+      if (studioMode === 'stacked_list') {
+        return renderStackedRatingsListCanvas(buildStackedConfig(targetAspect));
+      }
       if (studioMode === 'versus') {
         return renderRatingsVersusCanvas(buildVersusConfig(targetAspect));
       }
@@ -814,13 +1232,19 @@ export function AdminRatingsStudio({
       }
       return renderRatingsCardCanvas(buildSingleConfig(targetAspect));
     },
-    [studioMode, buildVersusConfig, buildTop5Config, top5Items.length, top5SlideIdx, buildSingleConfig]
+    [studioMode, buildEpisodesChartConfig, buildStackedConfig, buildVersusConfig, buildTop5Config, top5Items.length, top5SlideIdx, buildSingleConfig]
   );
 
   const liveAverage = useMemo(() => computeUnifiedAverage(buildSingleConfig(aspect)), [buildSingleConfig, aspect]);
   const liveVerdict = useMemo(() => getVerdictForScore(liveAverage), [liveAverage]);
 
   const captionText = useMemo(() => {
+    if (studioMode === 'season_episodes_chart') {
+      return buildSeasonEpisodesCaption(buildEpisodesChartConfig(aspect), socialHandle);
+    }
+    if (studioMode === 'stacked_list') {
+      return buildStackedRatingsListCaption(buildStackedConfig(aspect), socialHandle);
+    }
     if (studioMode === 'versus') {
       return buildRatingsVersusCaption(buildVersusConfig(aspect), socialHandle);
     }
@@ -828,7 +1252,7 @@ export function AdminRatingsStudio({
       return buildTop5RatingsCaption(buildTop5Config(aspect), socialHandle);
     }
     return buildRatingsCaption(buildSingleConfig(aspect), socialHandle);
-  }, [studioMode, buildVersusConfig, buildTop5Config, buildSingleConfig, aspect, socialHandle]);
+  }, [studioMode, buildEpisodesChartConfig, buildStackedConfig, buildVersusConfig, buildTop5Config, buildSingleConfig, aspect, socialHandle]);
 
   const handleGenerate = useCallback(async () => {
     setRendering(true);
@@ -864,10 +1288,12 @@ export function AdminRatingsStudio({
   }, [handleGenerate]);
 
   const getExportFilename = useCallback(() => {
+    if (studioMode === 'season_episodes_chart') return `otakuflqma-episodes-chart-${aspect}.png`;
+    if (studioMode === 'stacked_list') return `otakuflqma-ratings-list-${stackedPreset}-${aspect}.png`;
     if (studioMode === 'versus') return `otakuflqma-ratings-vs-${aspect}.png`;
     if (studioMode === 'top5_carousel') return `otakuflqma-top5-ratings-slide-${top5SlideIdx + 1}-${aspect}.png`;
     return `otakuflqma-ratings-${layout}-${aspect}.png`;
-  }, [studioMode, layout, aspect, top5SlideIdx]);
+  }, [studioMode, stackedPreset, layout, aspect, top5SlideIdx]);
 
   const handleDownloadCurrent = () => {
     if (!previewUrl) return;
@@ -999,6 +1425,34 @@ export function AdminRatingsStudio({
         vsEntryB: { ...vsEntryB, posterImageUrl: safeNonDataUrl(vsEntryB.posterImageUrl || '') ?? null },
       });
     }
+    if (studioMode === 'season_episodes_chart') {
+      return JSON.stringify({
+        ...base,
+        templateTab: 'ratings_card',
+        chartAnimeTitle,
+        chartSubtitle,
+        chartPlatform,
+        chartImageUrl: safeNonDataUrl(chartImageUrl) ?? '',
+        chartEpisodes,
+      });
+    }
+    if (studioMode === 'stacked_list') {
+      return JSON.stringify({
+        ...base,
+        templateTab: 'ratings_card',
+        stackedPreset,
+        stackedPlatform,
+        stackedValueMode,
+        stackedHeaderTitle,
+        stackedHeaderSubtitle,
+        stackedBadge,
+        stackedStartRank,
+        stackedRows: stackedRows.map((r) => ({
+          ...r,
+          imageUrl: safeNonDataUrl(r.imageUrl || '') ?? null,
+        })),
+      });
+    }
     if (studioMode === 'top5_carousel') {
       return JSON.stringify({
         ...base,
@@ -1056,6 +1510,11 @@ export function AdminRatingsStudio({
     top5Countdown,
     top5CustomIds,
     top5ImdbMap,
+    chartAnimeTitle,
+    chartSubtitle,
+    chartPlatform,
+    chartImageUrl,
+    chartEpisodes,
     layout,
     selectedAnimeId,
     animeTitle,
@@ -1118,6 +1577,23 @@ export function AdminRatingsStudio({
         if (parsed.vsIdB) setVsIdB(Number(parsed.vsIdB));
         if (parsed.vsEntryA && typeof parsed.vsEntryA === 'object') setVsEntryA(parsed.vsEntryA);
         if (parsed.vsEntryB && typeof parsed.vsEntryB === 'object') setVsEntryB(parsed.vsEntryB);
+      } else if (mode === 'season_episodes_chart') {
+        setStudioMode('season_episodes_chart');
+        if (typeof parsed.chartAnimeTitle === 'string') setChartAnimeTitle(parsed.chartAnimeTitle);
+        if (typeof parsed.chartSubtitle === 'string') setChartSubtitle(parsed.chartSubtitle);
+        if (typeof parsed.chartPlatform === 'string') setChartPlatform(parsed.chartPlatform);
+        if (typeof parsed.chartImageUrl === 'string') setChartImageUrl(parsed.chartImageUrl);
+        if (Array.isArray(parsed.chartEpisodes)) setChartEpisodes(parsed.chartEpisodes);
+      } else if (mode === 'stacked_list') {
+        setStudioMode('stacked_list');
+        if (parsed.stackedPreset) setStackedPreset(parsed.stackedPreset as StackedListVisualPreset);
+        if (parsed.stackedPlatform) setStackedPlatform(parsed.stackedPlatform as RatingsPlatformKey);
+        if (parsed.stackedValueMode) setStackedValueMode(parsed.stackedValueMode as StackedListValueMode);
+        if (typeof parsed.stackedHeaderTitle === 'string') setStackedHeaderTitle(parsed.stackedHeaderTitle);
+        if (typeof parsed.stackedHeaderSubtitle === 'string') setStackedHeaderSubtitle(parsed.stackedHeaderSubtitle);
+        if (typeof parsed.stackedBadge === 'string') setStackedBadge(parsed.stackedBadge);
+        if (typeof parsed.stackedStartRank === 'number') setStackedStartRank(parsed.stackedStartRank);
+        if (Array.isArray(parsed.stackedRows)) setStackedRows(parsed.stackedRows);
       } else if (mode === 'top5_carousel') {
         setStudioMode('top5_carousel');
         if (typeof parsed.top5Title === 'string') setTop5Title(parsed.top5Title);
@@ -1186,11 +1662,15 @@ export function AdminRatingsStudio({
   };
 
   const suggestedQueueTitle =
-    studioMode === 'versus'
-      ? `VS: ${vsEntryA.title} ضد ${vsEntryB.title}`
-      : studioMode === 'top5_carousel'
-        ? top5Title
-        : `تقييمات: ${animeTitle.trim() || 'أنمي'}`;
+    studioMode === 'season_episodes_chart'
+      ? `حلقات الموسم: ${chartAnimeTitle.trim() || 'أنمي'}`
+      : studioMode === 'versus'
+        ? `VS: ${vsEntryA.title} ضد ${vsEntryB.title}`
+        : studioMode === 'top5_carousel'
+          ? top5Title
+          : studioMode === 'stacked_list'
+            ? stackedHeaderTitle.trim() || 'قائمة تقييمات متراصة'
+            : `تقييمات: ${animeTitle.trim() || 'أنمي'}`;
 
   const imdbSearchHref =
     imdbFoundUrl ||
@@ -1322,7 +1802,7 @@ export function AdminRatingsStudio({
                   onChange={(e) => setAutoFetchImdb(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[#F5C518]"
                 />
-                <span>جلب IMDb تلقائياً عند اختيار الأنمي</span>
+                <span>جلب التقييمات تلقائياً (AniList · MAL · IMDb) عند الاختيار</span>
               </label>
             </div>
           </>
@@ -1341,8 +1821,136 @@ export function AdminRatingsStudio({
             socialHandle={socialHandle}
             onSocialHandleChange={setSocialHandle}
             onError={(msg) => onToast('error', msg)}
+            canUndo={styleHistory.canUndo}
+            canRedo={styleHistory.canRedo}
+            onUndo={styleHistory.undo}
+            onRedo={styleHistory.redo}
             contentSlot={
               <div className="space-y-4">
+                {/* === MODE: SEASON EPISODES CHART === */}
+                {studioMode === 'season_episodes_chart' && (
+                  <div className="space-y-3.5">
+                    <GlobalAnimeSearchBox
+                      internalCatalog={items}
+                      placeholder="ابحث عن أنمي لتعبئة الاسم والصورة تلقائياً..."
+                      onSelect={(res) => {
+                        setChartAnimeTitle(res.titlePrimary || res.titleEnglish);
+                        setChartImageUrl(res.bannerImage || res.coverImage || '');
+                        if (res.episodes && res.episodes >= 1 && res.episodes <= 24) {
+                          const base = res.anilistScore ? Math.max(5.5, res.anilistScore / 10) : 8.2;
+                          setChartEpisodes(
+                            Array.from({ length: res.episodes }, (_, i) => ({
+                              episode: i + 1,
+                              score: Math.min(9.9, Math.max(5, Number((base + ((i % 4) - 1.2) * 0.2).toFixed(1)))),
+                            }))
+                          );
+                        }
+                        onToast('success', `تم اختيار "${res.titlePrimary || res.titleEnglish}" للمنحنى.`);
+                      }}
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={chartAnimeTitle}
+                        onChange={(e) => setChartAnimeTitle(e.target.value)}
+                        placeholder="عنوان الأنمي"
+                        className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        value={chartPlatform}
+                        onChange={(e) => setChartPlatform(e.target.value)}
+                        placeholder="المنصة (IMDb / MAL)"
+                        className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                      />
+                    </div>
+
+                    <input
+                      type="text"
+                      value={chartSubtitle}
+                      onChange={(e) => setChartSubtitle(e.target.value)}
+                      placeholder="سطر فرعي (مثال: تقييمات حلقات الموسم الأول)"
+                      className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={chartImageUrl}
+                      onChange={(e) => setChartImageUrl(e.target.value)}
+                      placeholder="رابط صورة الخلفية (أو تلقائي من الأنمي)"
+                      className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setChartEpisodes((prev) => [
+                            ...prev,
+                            { episode: (prev[prev.length - 1]?.episode ?? 0) + 1, score: 8.5 },
+                          ])
+                        }
+                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg bg-[#E60066] px-3 text-xs font-bold text-white"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>إضافة حلقة</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setChartEpisodes((prev) => (prev.length > 2 ? prev.slice(0, -1) : prev))
+                        }
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg border border-rose-500/40 px-3 text-xs font-bold text-rose-600 dark:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>حذف الأخيرة</span>
+                      </button>
+                    </div>
+
+                    <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-2 dark:border-white/10 dark:bg-[#101318]">
+                      {chartEpisodes.map((ep, idx) => (
+                        <div
+                          key={`${ep.episode}-${idx}`}
+                          className="flex items-center gap-2 rounded-lg bg-white px-2.5 py-2 dark:bg-[#181B22]"
+                        >
+                          <span className="w-10 shrink-0 text-[11px] font-extrabold text-[#E60066]">
+                            ح {ep.episode}
+                          </span>
+                          <input
+                            type="range"
+                            min={1}
+                            max={10}
+                            step={0.1}
+                            value={ep.score}
+                            onChange={(e) => {
+                              const nextVal = Number(e.target.value);
+                              setChartEpisodes((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, score: nextVal } : item))
+                              );
+                            }}
+                            className="flex-1 accent-[#D4AF37]"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            step={0.1}
+                            value={ep.score}
+                            onChange={(e) => {
+                              const val = Math.max(0, Math.min(10, Number(e.target.value) || 0));
+                              setChartEpisodes((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, score: val } : item))
+                              );
+                            }}
+                            className="min-h-[38px] w-16 rounded-md border border-[#101318]/15 bg-[#F6F7F9] px-1.5 text-center font-mono-nums text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {/* === MODE: VERSUS === */}
                 {studioMode === 'versus' && (
                   <div className="space-y-4">
@@ -1391,9 +1999,15 @@ export function AdminRatingsStudio({
                               className="inline-flex items-center gap-1 rounded-md border border-[#F5C518]/60 bg-[#F5C518]/15 px-2 py-1 text-[10px] font-bold text-[#8A6D00] hover:bg-[#F5C518]/25 dark:text-[#F5C518] disabled:opacity-60"
                             >
                               {isLoadingImdb ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                              <span>جلب IMDb</span>
+                              <span>جلب التقييمات</span>
                             </button>
                           </div>
+                          <GlobalAnimeSearchBox
+                            internalCatalog={items}
+                            compact
+                            placeholder="ابحث عن أي أنمي (داخلي أو AniList)..."
+                            onSelect={(res) => applyVersusSearchResult(side, res)}
+                          />
                           <select
                             value={selectedId ?? ''}
                             onChange={(e) => {
@@ -1402,7 +2016,7 @@ export function AdminRatingsStudio({
                             }}
                             className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                           >
-                            <option value="">— اختر من الكتالوج —</option>
+                            <option value="">— أو اختر من الموسم الحالي —</option>
                             {items.slice(0, 80).map((a) => (
                               <option key={a.id} value={a.id}>
                                 {formatItemOptionLabel(a)}
@@ -1530,6 +2144,280 @@ export function AdminRatingsStudio({
                   </div>
                 )}
 
+                {/* === MODE: STACKED LIST INFOGRAPHIC === */}
+                {studioMode === 'stacked_list' && (
+                  <div className="space-y-4">
+                    {/* Visual Style Presets */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {STACKED_PRESET_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setStackedPreset(opt.id);
+                            if (opt.id === 'top10_capsules' && stackedRows.length < 6) {
+                              handleAutoFillStackedFromSeason(10);
+                            }
+                          }}
+                          className={`min-h-[46px] rounded-xl border px-2.5 py-2 text-right transition-colors ${
+                            stackedPreset === opt.id
+                              ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
+                              : 'border-[#101318]/12 bg-[#F6F7F9] text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]'
+                          }`}
+                        >
+                          <div className="text-[11px] font-extrabold">{opt.label}</div>
+                          <div className="text-[9px] opacity-75">{opt.subtitle}</div>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Platform Focus + Score/Votes Mode + Start Rank */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-[#646B7A] dark:text-[#BEBBB5]">المنصة</label>
+                        <select
+                          value={stackedPlatform}
+                          onChange={(e) => setStackedPlatform(e.target.value as RatingsPlatformKey)}
+                          className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                        >
+                          <option value="imdb">IMDb</option>
+                          <option value="anilist">AniList</option>
+                          <option value="mal">MyAnimeList</option>
+                          <option value="crunchyroll">Crunchyroll</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-[#646B7A] dark:text-[#BEBBB5]">القيمة الظاهرة</label>
+                        <select
+                          value={stackedValueMode}
+                          onChange={(e) => setStackedValueMode(e.target.value as StackedListValueMode)}
+                          className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                        >
+                          <option value="score">التقييم (/10)</option>
+                          <option value="votes">عدد الأصوات</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-[#646B7A] dark:text-[#BEBBB5]">يبدأ الترتيب من</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={999}
+                          value={stackedStartRank}
+                          onChange={(e) => setStackedStartRank(Math.max(1, Number(e.target.value) || 1))}
+                          className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Header Title / Subtitle / Badge */}
+                    <div className="space-y-2">
+                      <input
+                        type="text"
+                        value={stackedHeaderTitle}
+                        onChange={(e) => setStackedHeaderTitle(e.target.value)}
+                        placeholder="عنوان القائمة (مثلاً: أعلى 5 أنميات تقييماً)"
+                        className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={stackedHeaderSubtitle}
+                          onChange={(e) => setStackedHeaderSubtitle(e.target.value)}
+                          placeholder="سطر فرعي (اختياري)"
+                          className="min-h-[40px] rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                        />
+                        <input
+                          type="text"
+                          value={stackedBadge}
+                          onChange={(e) => setStackedBadge(e.target.value)}
+                          placeholder="شارة إضافية (اختياري)"
+                          className="min-h-[40px] rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Quick Action Buttons */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleAutoFillStackedFromSeason(
+                            stackedPreset === 'top10_capsules' ? 10 : stackedPreset === 'year_votes_stack' ? 4 : 5
+                          )
+                        }
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 text-xs font-bold text-white hover:bg-[#FF1A75]"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>
+                          تعبئة تلقائية ({stackedPreset === 'top10_capsules' ? 10 : stackedPreset === 'year_votes_stack' ? 4 : 5})
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleFetchStackedRatingsFree()}
+                        disabled={stackedFetchingAll || stackedRows.length === 0}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#F5C518]/60 bg-[#F5C518]/15 px-3 text-xs font-bold text-[#8A6D00] hover:bg-[#F5C518]/25 dark:text-[#F5C518] disabled:opacity-60"
+                      >
+                        {stackedFetchingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Star className="h-3.5 w-3.5" />}
+                        <span>{stackedFetchingAll ? 'جارٍ الجلب...' : 'جلب تقييمات الكل مجاناً'}</span>
+                      </button>
+                    </div>
+
+                    {/* Add ANY anime via Global Search */}
+                    <GlobalAnimeSearchBox
+                      internalCatalog={items}
+                      compact
+                      placeholder="ابحث لإضافة أي أنمي للقائمة (داخلي أو AniList)..."
+                      onSelect={handleAddSearchResultToStacked}
+                    />
+
+                    {/* Editable Rows */}
+                    <div className="space-y-2 max-h-[380px] overflow-y-auto pl-1">
+                      {stackedRows.map((row, idx) => (
+                        <div
+                          key={row.id}
+                          className="rounded-xl border border-[#101318]/12 bg-[#F6F7F9] p-2.5 space-y-2 dark:border-white/12 dark:bg-[#101318]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono-nums rounded bg-[#E60066] px-2 py-0.5 text-[10px] font-black text-white">
+                              #{stackedStartRank + idx}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() =>
+                                  setStackedRows((prev) => {
+                                    const copy = [...prev];
+                                    [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                                    return copy;
+                                  })
+                                }
+                                className="rounded p-1 text-[#646B7A] hover:bg-black/10 disabled:opacity-30 dark:hover:bg-white/10"
+                                title="تحريك لأعلى"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === stackedRows.length - 1}
+                                onClick={() =>
+                                  setStackedRows((prev) => {
+                                    const copy = [...prev];
+                                    [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
+                                    return copy;
+                                  })
+                                }
+                                className="rounded p-1 text-[#646B7A] hover:bg-black/10 disabled:opacity-30 dark:hover:bg-white/10"
+                                title="تحريك لأسفل"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                              <label className="cursor-pointer rounded p-1 text-[#02A9FF] hover:bg-[#02A9FF]/15" title="رفع صورة خاصة / لقطة حلقة">
+                                <Upload className="h-3.5 w-3.5" />
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!file) return;
+                                    try {
+                                      const compressed = await compressPosterFile(file);
+                                      setStackedRows((prev) =>
+                                        prev.map((r) => (r.id === row.id ? { ...r, imageUrl: compressed } : r))
+                                      );
+                                    } catch (err) {
+                                      onToast('error', (err as Error).message || 'تعذر تحميل الصورة.');
+                                    }
+                                  }}
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setStackedRows((prev) => prev.filter((r) => r.id !== row.id))}
+                                className="rounded p-1 text-red-500 hover:bg-red-500/15"
+                                title="حذف الصف"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            <input
+                              type="text"
+                              value={row.title}
+                              onChange={(e) =>
+                                setStackedRows((prev) =>
+                                  prev.map((r) => (r.id === row.id ? { ...r, title: e.target.value } : r))
+                                )
+                              }
+                              placeholder="اسم الأنمي"
+                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs font-bold dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                            />
+                            <input
+                              type="text"
+                              value={row.subtitle || ''}
+                              onChange={(e) =>
+                                setStackedRows((prev) =>
+                                  prev.map((r) => (r.id === row.id ? { ...r, subtitle: e.target.value } : r))
+                                )
+                              }
+                              placeholder="حلقة / وصف (مثلاً: الحلقة 1)"
+                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <input
+                              type="text"
+                              dir="ltr"
+                              inputMode="decimal"
+                              value={row.score ?? ''}
+                              onChange={(e) =>
+                                setStackedRows((prev) =>
+                                  prev.map((r) =>
+                                    r.id === row.id ? { ...r, score: parseScoreInput(e.target.value) } : r
+                                  )
+                                )
+                              }
+                              placeholder="9.1"
+                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs font-bold dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                            />
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={row.votesText || ''}
+                              onChange={(e) =>
+                                setStackedRows((prev) =>
+                                  prev.map((r) => (r.id === row.id ? { ...r, votesText: e.target.value } : r))
+                                )
+                              }
+                              placeholder="220K"
+                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                            />
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={row.yearLabel || ''}
+                              onChange={(e) =>
+                                setStackedRows((prev) =>
+                                  prev.map((r) => (r.id === row.id ? { ...r, yearLabel: e.target.value } : r))
+                                )
+                              }
+                              placeholder="2024"
+                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* === MODE: TOP-5 CAROUSEL === */}
                 {studioMode === 'top5_carousel' && (
                   <div className="space-y-3.5">
@@ -1611,21 +2499,14 @@ export function AdminRatingsStudio({
                 {/* === MODE: SINGLE ANIME === */}
                 {studioMode === 'single' && (
                   <>
-                    {/* Pick Anime from Catalog */}
+                    {/* Global Anime Search (Internal Catalog + Free AniList API) */}
+                    <GlobalAnimeSearchBox
+                      internalCatalog={items}
+                      onSelect={applySearchResult}
+                    />
+
+                    {/* Quick Pick from Current Season + One-Click Free Ratings Fetch */}
                     <div className="space-y-2 rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-3 dark:border-white/10 dark:bg-[#101318]">
-                      <label className="block text-xs font-bold text-[#101318] dark:text-white">
-                        استيراد سريع لبيانات وتقييمات أنمي من الكتالوج
-                      </label>
-                      <div className="relative">
-                        <Search className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#646B7A]" />
-                        <input
-                          type="text"
-                          value={searchTerm}
-                          onChange={(e) => setSearchTerm(e.target.value)}
-                          placeholder="ابحث بالاسم العربي أو الإنجليزي..."
-                          className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-white pr-8 pl-3 text-xs dark:border-white/15 dark:bg-[#181B22] dark:text-white"
-                        />
-                      </div>
                       <select
                         value={selectedAnimeId ?? ''}
                         onChange={(e) => {
@@ -1638,14 +2519,31 @@ export function AdminRatingsStudio({
                         className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-white px-3 text-xs dark:border-white/15 dark:bg-[#181B22] dark:text-white disabled:opacity-60"
                       >
                         <option value="">
-                          {loadingSeason ? 'جارٍ تحميل الأنميات...' : '— اختر أنمي لاستيراد تقييماته تلقائياً —'}
+                          {loadingSeason ? 'جارٍ تحميل أنميات الموسم...' : '— أو اختر سريعاً من أنميات الموسم الحالي —'}
                         </option>
-                        {filteredSearchItems.map((a) => (
+                        {items.slice(0, 80).map((a) => (
                           <option key={a.id} value={a.id}>
                             {formatItemOptionLabel(a)}
                           </option>
                         ))}
                       </select>
+                      <button
+                        type="button"
+                        onClick={() => void handleFetchAllFreeRatings()}
+                        disabled={allRatingsLoading}
+                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-[#02A9FF] via-[#2E51A2] to-[#E60066] px-4 text-xs font-extrabold text-white shadow-sm hover:opacity-95 disabled:opacity-60"
+                      >
+                        {allRatingsLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-4 w-4" />
+                        )}
+                        <span>
+                          {allRatingsLoading
+                            ? 'جارٍ جلب التقييمات من API المجاني...'
+                            : 'جلب كل التقييمات مجاناً (AniList · MAL · IMDb)'}
+                        </span>
+                      </button>
                     </div>
 
                     {/* Platform Score Cards */}
@@ -1781,12 +2679,12 @@ export function AdminRatingsStudio({
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => void handleFetchSingleImdb()}
-                              disabled={imdbLoading}
+                              onClick={() => void handleFetchAllFreeRatings()}
+                              disabled={allRatingsLoading}
                               className="inline-flex items-center gap-1 rounded-md bg-[#F5C518] px-2.5 py-1 text-[10px] font-black text-[#121212] hover:bg-[#FFD33D] disabled:opacity-60"
                             >
-                              {imdbLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                              <span>{imdbLoading ? 'جارٍ الجلب...' : 'جلب IMDb تلقائياً'}</span>
+                              {allRatingsLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                              <span>{allRatingsLoading ? 'جارٍ الجلب...' : 'جلب تلقائي'}</span>
                             </button>
                             <a
                               href={imdbSearchHref}
@@ -2166,24 +3064,22 @@ export function AdminRatingsStudio({
                 </button>
 
                 {captionText && (
-                  <div className="rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-3 dark:border-white/10 dark:bg-[#101318]">
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-[#9A721E] dark:text-[#F2D27A]">
-                        نص المنشور الجاهز (Caption)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleCopyCaption}
-                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-[#E60066] hover:bg-[#E60066]/10"
-                      >
-                        {copiedCaption ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        <span>{copiedCaption ? 'تم النسخ' : 'نسخ النص'}</span>
-                      </button>
-                    </div>
-                    <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-[#434956] dark:text-[#D4D2CD]">
-                      {captionText}
-                    </pre>
-                  </div>
+                  <MultiPlatformCaptionBox
+                    baseCaption={captionText}
+                    headline={suggestedQueueTitle}
+                    animeTitles={
+                      studioMode === 'season_episodes_chart'
+                        ? [chartAnimeTitle].filter(Boolean)
+                        : studioMode === 'versus'
+                          ? [vsEntryA.title, vsEntryB.title].filter(Boolean)
+                          : studioMode === 'stacked_list'
+                            ? stackedRows.map((r) => r.title).filter(Boolean)
+                            : [animeTitle].filter(Boolean)
+                    }
+                    kindLabel="تقييمات الأنمي"
+                    socialHandle={socialHandle}
+                    onToast={(_k, m) => onToast(_k === 'error' ? 'error' : 'success', m)}
+                  />
                 )}
 
                 <StudioPresetsQueuePanel
@@ -2196,13 +3092,17 @@ export function AdminRatingsStudio({
                   suggestedTitle={suggestedQueueTitle}
                   caption={captionText}
                   animeTitles={
-                    studioMode === 'versus'
-                      ? [vsEntryA.title, vsEntryB.title].filter(Boolean)
-                      : studioMode === 'top5_carousel'
-                        ? top5Items.map((i) => i.title)
-                        : animeTitle.trim()
-                          ? [animeTitle.trim()]
-                          : []
+                    studioMode === 'season_episodes_chart'
+                      ? [chartAnimeTitle].filter(Boolean)
+                      : studioMode === 'versus'
+                        ? [vsEntryA.title, vsEntryB.title].filter(Boolean)
+                        : studioMode === 'top5_carousel'
+                          ? top5Items.map((i) => i.title)
+                          : studioMode === 'stacked_list'
+                            ? stackedRows.map((r) => r.title).filter(Boolean)
+                            : animeTitle.trim()
+                              ? [animeTitle.trim()]
+                              : []
                   }
                   configJson={compactConfigJson}
                   onApplyPreset={handleApplyPreset}
