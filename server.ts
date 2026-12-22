@@ -41,6 +41,10 @@ import {
   TranslateServiceError,
 } from './src/server/translate';
 import {
+  convertNewsToTemplateWithGemini,
+  generateDailyPostSuggestionsWithGemini,
+} from './src/server/aiStudio';
+import {
   buildAdminNotifications,
   buildAdminOverview,
   normalizeStartDateAndPrecision,
@@ -1573,6 +1577,127 @@ async function startServer() {
   // Alias endpoint for full metadata translation
   app.post('/api/admin/translate-metadata', (req, res, next) => {
     (app as any)._router.handle(req, res, next);
+  });
+
+  // =========================================================================
+  // Free Gemini AI Daily Post & News-to-Template Studio Endpoints
+  // =========================================================================
+
+  async function resolveAiAdminUser(
+    req: AuthenticatedRequest,
+    res: express.Response
+  ): Promise<{ username: string; role: AdminRole } | null> {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'غير مصرح. يرجى تسجيل الدخول بحساب الإدارة أولاً.' });
+      return null;
+    }
+
+    const adminUser = verifyAdminTokenSession(token);
+    if (adminUser) {
+      if (adminUser.role !== 'super_admin' && adminUser.role !== 'admin' && adminUser.role !== 'editor') {
+        res.status(403).json({ error: 'صلاحيات دورك الحالي لا تسمح باستخدام المساعد الذكي.' });
+        return null;
+      }
+      return adminUser;
+    }
+
+    const fbResult = await verifyFirebaseAdminIdToken(token);
+    if (fbResult.status === 'forbidden') {
+      res.status(403).json({ error: 'الحساب الحالي لا يملك صلاحيات الإدارة لاستخدام المساعد الذكي.' });
+      return null;
+    }
+    if (fbResult.status === 'invalid') {
+      res.status(401).json({ error: 'تعذر التحقق من جلسة الإدارة. يرجى إعادة تسجيل الدخول.' });
+      return null;
+    }
+    return fbResult.user;
+  }
+
+  app.post('/api/admin/ai/daily-suggestions', async (req: AuthenticatedRequest, res) => {
+    const adminUser = await resolveAiAdminUser(req, res);
+    if (!adminUser) return;
+
+    const rateKey = `ai_daily:${adminUser.username}:${req.ip || 'unknown'}`;
+    const rate = translateRateLimiter.check(rateKey);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        error: `طلبات سريعة متتالية. يرجى الانتظار ${rate.retryAfterSeconds} ثانية ثم إعادة المحاولة.`,
+        code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
+    const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? req.body
+      : {}) as Record<string, unknown>;
+
+    try {
+      const result = await generateDailyPostSuggestionsWithGemini({
+        dateLabel: typeof body.dateLabel === 'string' ? body.dateLabel : undefined,
+        seasonLabel: typeof body.seasonLabel === 'string' ? body.seasonLabel : undefined,
+        focusTopic: typeof body.focusTopic === 'string' ? body.focusTopic : undefined,
+        animeCatalogSummaries: Array.isArray(body.animeCatalogSummaries)
+          ? body.animeCatalogSummaries.slice(0, 14)
+          : undefined,
+        newsHeadlines: Array.isArray(body.newsHeadlines)
+          ? body.newsHeadlines.slice(0, 8)
+          : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof TranslateServiceError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
+      res.status(502).json({
+        error: 'تعذر توليد اقتراحات بوست اليوم عبر Gemini حاليًا.',
+        code: 'UNKNOWN_ERROR',
+      });
+    }
+  });
+
+  app.post('/api/admin/ai/news-to-template', async (req: AuthenticatedRequest, res) => {
+    const adminUser = await resolveAiAdminUser(req, res);
+    if (!adminUser) return;
+
+    const rateKey = `ai_news:${adminUser.username}:${req.ip || 'unknown'}`;
+    const rate = translateRateLimiter.check(rateKey);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        error: `طلبات سريعة متتالية. يرجى الانتظار ${rate.retryAfterSeconds} ثانية ثم إعادة المحاولة.`,
+        code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
+    const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? req.body
+      : {}) as Record<string, unknown>;
+
+    try {
+      const result = await convertNewsToTemplateWithGemini({
+        newsText: typeof body.newsText === 'string' ? body.newsText : undefined,
+        newsUrl: typeof body.newsUrl === 'string' ? body.newsUrl : undefined,
+        preferredTemplate:
+          typeof body.preferredTemplate === 'string'
+            ? (body.preferredTemplate as any)
+            : 'auto',
+        seasonLabel: typeof body.seasonLabel === 'string' ? body.seasonLabel : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof TranslateServiceError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
+      res.status(502).json({
+        error: 'تعذر تحويل الخبر إلى قالب عبر Gemini حاليًا.',
+        code: 'UNKNOWN_ERROR',
+      });
+    }
   });
 
   // =========================================================================

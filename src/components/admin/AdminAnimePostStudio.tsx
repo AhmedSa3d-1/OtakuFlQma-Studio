@@ -104,6 +104,7 @@ interface AdminAnimePostStudioProps {
   activeSeasonKey: string;
   customLogoUrl?: string | null;
   token: string | null;
+  pendingDraft?: { nonce: number; configJson: string } | null;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
@@ -288,6 +289,7 @@ export function AdminAnimePostStudio({
   activeSeasonKey,
   customLogoUrl,
   token,
+  pendingDraft,
   onToast,
 }: AdminAnimePostStudioProps) {
   const handleCatalogError = useCallback(
@@ -2288,6 +2290,22 @@ export function AdminAnimePostStudio({
           setTemplateTab(parsed.templateTab as StudioTemplateTab);
         }
         if (parsed.layoutId) setLayoutId(parsed.layoutId as AnimePostLayoutId);
+        if (typeof parsed.kickerBadge === 'string') setKickerBadge(parsed.kickerBadge);
+        if (typeof parsed.headlineOverride === 'string') setHeadlineOverride(parsed.headlineOverride);
+        if (typeof parsed.synopsisOverride === 'string') setSynopsisOverride(parsed.synopsisOverride);
+        if (typeof parsed.ctaText === 'string') setCtaText(parsed.ctaText);
+        if (typeof parsed.tpsBadge === 'string') setTpsBadge(parsed.tpsBadge);
+        if (typeof parsed.tpsHeadline === 'string') setTpsHeadline(parsed.tpsHeadline);
+        if (Array.isArray(parsed.tpsPoints) && parsed.tpsPoints.length >= 3) {
+          setTpsPoints([
+            String(parsed.tpsPoints[0]),
+            String(parsed.tpsPoints[1]),
+            String(parsed.tpsPoints[2]),
+          ]);
+        }
+        if (typeof parsed.tpsVerdict === 'string') setTpsVerdict(parsed.tpsVerdict);
+        if (typeof parsed.versusBadge === 'string') setVersusBadge(parsed.versusBadge);
+        if (typeof parsed.versusPrompt === 'string') setVersusPrompt(parsed.versusPrompt);
         if (Array.isArray(parsed.animeIds) && parsed.animeIds.length > 0) {
           const ids = parsed.animeIds.map(Number).filter(Number.isFinite);
           if (parsed.templateTab === 'spotlight') setSpotlightId(ids[0]);
@@ -2306,6 +2324,29 @@ export function AdminAnimePostStudio({
     },
     [onToast]
   );
+
+  const lastPendingDraftNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!pendingDraft || !pendingDraft.configJson) return;
+    if (lastPendingDraftNonceRef.current === pendingDraft.nonce) return;
+    lastPendingDraftNonceRef.current = pendingDraft.nonce;
+    const nowIso = new Date().toISOString();
+    handleRestoreQueueItem({
+      itemId: `ai_draft_${pendingDraft.nonce}`,
+      title: 'مسودة الصفحة الرئيسية الذكية',
+      studioKind: 'post',
+      templateKind: 'ai_home',
+      seasonKey,
+      aspect: 'portrait_4x5',
+      status: 'draft',
+      scheduledDate: null,
+      caption: '',
+      animeTitles: [],
+      configJson: pendingDraft.configJson,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  }, [pendingDraft, handleRestoreQueueItem, seasonKey]);
 
   const activeListSelection = templateTab === 'carousel_top' ? carouselAnimes : listAnimes;
   const activeListIds = templateTab === 'carousel_top' ? carouselIds : selectedListIds;

@@ -9,6 +9,7 @@ import {
   Database,
   FileEdit,
   Film,
+  Home,
   Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
@@ -56,6 +57,7 @@ import {
 } from '../utils/localStudioPasscode';
 import { sortSeasonOptions, type SeasonOption } from '../utils/season';
 import { AdminActivityLogs } from './admin/AdminActivityLogs';
+import { AdminAiHomeStudio } from './admin/AdminAiHomeStudio';
 import { AdminAnimeManager } from './admin/AdminAnimeManager';
 import { AdminAnimePostStudio } from './admin/AdminAnimePostStudio';
 import { AdminContentManager } from './admin/AdminContentManager';
@@ -87,6 +89,7 @@ const NAV_ITEMS: Array<{
   icon: typeof LayoutDashboard;
   group: 'studio' | 'core' | 'cms' | 'system';
 }> = [
+  { id: 'ai_home', label: 'الرئيسية (AI اليومي)', icon: Home, group: 'studio' },
   { id: 'post_studio', label: 'صانع بوستات الأنمي', icon: ImageIcon, group: 'studio' },
   { id: 'puzzle_studio', label: 'صانع الألغاز والألعاب', icon: Puzzle, group: 'studio' },
   { id: 'ratings_studio', label: 'صانع صور التقييمات', icon: Star, group: 'studio' },
@@ -174,8 +177,12 @@ export function AdminDashboardView({
     return null;
   }, [sessionUser, firebaseIsAdmin, firebaseUser, firebaseAdminRole, localStudioUnlocked]);
 
-  // Shell State — land directly in Creative Post Studio
-  const [activeSection, setActiveSection] = useState<AdminSectionId>('post_studio');
+  // Shell State — land directly in AI Daily Home Studio
+  const [activeSection, setActiveSection] = useState<AdminSectionId>('ai_home');
+  const [pendingPostDraft, setPendingPostDraft] = useState<{
+    nonce: number;
+    configJson: string;
+  } | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -412,7 +419,7 @@ export function AdminDashboardView({
         setLocalPasscodeConfigured(true);
         setLocalStudioUnlocked(true);
         setLocalPasscodeInput('');
-        setActiveSection('post_studio');
+        setActiveSection('ai_home');
         showToast('success', 'تم اعتماد رمز الاستوديو المحلي وفتح أدوات التصميم بنجاح.');
       } else {
         const ok = await verifyLocalStudioPasscode(localPasscodeInput);
@@ -422,7 +429,7 @@ export function AdminDashboardView({
         }
         setLocalStudioUnlocked(true);
         setLocalPasscodeInput('');
-        setActiveSection('post_studio');
+        setActiveSection('ai_home');
         showToast('success', 'تم فتح وضع الاستوديو المحلي بنجاح.');
       }
     } catch (err) {
@@ -482,6 +489,7 @@ export function AdminDashboardView({
     (section: AdminSectionId, seasonKey?: string, animeId?: number) => {
       if (
         isLocalStudioOnly &&
+        section !== 'ai_home' &&
         section !== 'post_studio' &&
         section !== 'puzzle_studio' &&
         section !== 'ratings_studio'
@@ -504,6 +512,14 @@ export function AdminDashboardView({
       }
     },
     [isLocalStudioOnly, showToast]
+  );
+
+  const handleOpenAiDraftInPostStudio = useCallback(
+    (configJson: string) => {
+      setPendingPostDraft({ nonce: Date.now(), configJson });
+      navigateSection('post_studio');
+    },
+    [navigateSection]
   );
 
   const handleAnimeNotify = useCallback(
@@ -1314,12 +1330,24 @@ export function AdminDashboardView({
 
           {/* Active Section Content */}
           <div className="flex-1 p-2.5 sm:p-5 lg:p-6 pb-20 lg:pb-6">
+            {activeSection === 'ai_home' && (
+              <AdminAiHomeStudio
+                seasons={adminSeasonOptions}
+                activeSeasonKey={settings.activeSeason}
+                customLogoUrl={settings.customLogoUrl}
+                token={effectiveToken}
+                onOpenInPostStudio={handleOpenAiDraftInPostStudio}
+                onToast={showToast}
+              />
+            )}
+
             {activeSection === 'post_studio' && (
               <AdminAnimePostStudio
                 seasons={adminSeasonOptions}
                 activeSeasonKey={settings.activeSeason}
                 customLogoUrl={settings.customLogoUrl}
                 token={effectiveToken}
+                pendingDraft={pendingPostDraft}
                 onToast={showToast}
               />
             )}
@@ -1446,19 +1474,13 @@ export function AdminDashboardView({
         data-testid="mobile-bottom-nav"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-[#101318]/12 bg-white/95 backdrop-blur-md shadow-[0_-8px_28px_rgba(0,0,0,0.12)] dark:border-white/10 dark:bg-[#14171F]/95 dark:shadow-[0_-8px_28px_rgba(0,0,0,0.55)] pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <div
-          className={`mx-auto grid max-w-xl items-stretch ${
-            isLocalStudioOnly ? 'grid-cols-4' : 'grid-cols-5'
-          }`}
-        >
+        <div className="mx-auto grid max-w-xl grid-cols-5 items-stretch">
           {(
             [
+              { id: 'ai_home' as const, label: 'الرئيسية', Icon: Home },
               { id: 'post_studio' as const, label: 'البوستات', Icon: ImageIcon },
               { id: 'puzzle_studio' as const, label: 'الألغاز', Icon: Puzzle },
               { id: 'ratings_studio' as const, label: 'التقييمات', Icon: Star },
-              ...(isLocalStudioOnly
-                ? []
-                : [{ id: 'anime' as const, label: 'الأنميات', Icon: Film }]),
             ] as const
           ).map(({ id, label, Icon }) => {
             const active = activeSection === id;
@@ -1492,10 +1514,10 @@ export function AdminDashboardView({
             aria-label="المزيد من الأقسام"
             className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
               mobileDrawerOpen ||
-              (activeSection !== 'post_studio' &&
+              (activeSection !== 'ai_home' &&
+                activeSection !== 'post_studio' &&
                 activeSection !== 'puzzle_studio' &&
-                activeSection !== 'ratings_studio' &&
-                activeSection !== 'anime')
+                activeSection !== 'ratings_studio')
                 ? 'text-[#E60066] dark:text-[#FF4D94]'
                 : 'text-[#4B5563] hover:text-[#101318] dark:text-[#A5A7AE] dark:hover:text-white'
             }`}
