@@ -2,43 +2,186 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
-  :root {
-    --bg-canvas: #F5F6F8;
-    --bg-section: #FFFFFF;
-    --bg-card: #EBEEF3;
-    --bg-surface: #E2E6ED;
-    --accent-primary: #E60066;
-    --accent-hover: #FF1A75;
-    --accent-gold: #9A721E;
-    --accent-gold-light: #B88B28;
-    --text-primary: #101318;
-    --text-secondary: #434956;
-    --text-muted: #646B7A;
-    --border-subtle: rgba(16, 19, 24, 0.1);
+  /* Default Light Variant (Crimson Royal light adaptation) */
+  :root,
+  :root[data-color-theme="crimson_royal"] {
+    --theme-bg: #F6F4F0;
+    --theme-surface: #FFFFFF;
+    --theme-surface-alt: #ECE9E2;
+    --theme-primary: #E60046;
+    --theme-primary-hover: #C8003D;
+    --theme-primary-readable: #C4003B;
+    --theme-on-primary: #FFFFFF;
+    --theme-secondary: #9A721E;
+    --theme-secondary-readable: #8A6510;
+    --theme-on-secondary: #FFFFFF;
+    --theme-text: #101116;
+    --theme-text-secondary: #43413D;
+    --theme-text-muted: #68645E;
+    --theme-border: rgba(16, 17, 22, 0.1);
+    --theme-border-strong: rgba(16, 17, 22, 0.16);
+
+    --bg-canvas: var(--theme-bg);
+    --bg-section: var(--theme-surface);
+    --bg-card: var(--theme-surface-alt);
+    --bg-surface: var(--theme-surface-alt);
+    --accent-primary: var(--theme-primary);
+    --accent-hover: var(--theme-primary-hover);
+    --accent-gold: var(--theme-secondary);
+    --accent-gold-light: var(--theme-secondary-readable);
+    --text-primary: var(--theme-text);
+    --text-secondary: var(--theme-text-secondary);
+    --text-muted: var(--theme-text-muted);
+    --border-subtle: var(--theme-border);
     --hairline-gold: rgba(154, 114, 30, 0.35);
     color-scheme: light;
   }
 
-  .dark {
-    --bg-canvas: #101318;
-    --bg-section: #1E222B;
-    --bg-card: #252A35;
-    --bg-surface: #252A35;
-    --accent-primary: #E60066;
-    --accent-hover: #FF1A75;
-    --accent-gold: #D4AF37;
-    --accent-gold-light: #F2D27A;
-    --text-primary: #FFFFFF;
-    --text-secondary: #D4D2CD;
-    --text-muted: #9297A2;
-    --border-subtle: rgba(255, 255, 255, 0.08);
-    --hairline-gold: rgba(212, 175, 55, 0.38);
+  :root[data-color-theme="neon_cyber"] {
+    --theme-bg: #F4F5FA;
+    --theme-surface: #FFFFFF;
+    --theme-surface-alt: #E8EBF5;
+    --theme-primary: #E00D5C;
+    --theme-primary-hover: #FF176B;
+    --theme-primary-readable: #C40A50;
+    --theme-on-primary: #FFFFFF;
+    --theme-secondary: #6D28D9;
+    --theme-secondary-readable: #5B21B6;
+    --theme-on-secondary: #FFFFFF;
+    --theme-text: #0B0D14;
+    --theme-text-secondary: #3E445A;
+    --theme-text-muted: #636A84;
+    --theme-border: rgba(11, 13, 20, 0.1);
+    --theme-border-strong: rgba(11, 13, 20, 0.16);
+    --hairline-gold: rgba(109, 40, 217, 0.32);
+  }
+
+  :root[data-color-theme="blood_moon"] {
+    --theme-bg: #F7F3F3;
+    --theme-surface: #FFFFFF;
+    --theme-surface-alt: #ECE5E5;
+    --theme-primary: #D62828;
+    --theme-primary-hover: #B81F1F;
+    --theme-primary-readable: #B51D1D;
+    --theme-on-primary: #FFFFFF;
+    --theme-secondary: #9F1239;
+    --theme-secondary-readable: #881337;
+    --theme-on-secondary: #FFFFFF;
+    --theme-text: #0D0D0F;
+    --theme-text-secondary: #473D40;
+    --theme-text-muted: #6E6165;
+    --theme-border: rgba(13, 13, 15, 0.1);
+    --theme-border-strong: rgba(13, 13, 15, 0.16);
+    --hairline-gold: rgba(159, 18, 57, 0.32);
+  }
+
+  :root[data-color-theme="silver_crown"] {
+    --theme-bg: #F5F6F8;
+    --theme-surface: #FFFFFF;
+    --theme-surface-alt: #E9ECEF;
+    --theme-primary: #E60066;
+    --theme-primary-hover: #C80058;
+    --theme-primary-readable: #C40056;
+    --theme-on-primary: #FFFFFF;
+    --theme-secondary: #525866;
+    --theme-secondary-readable: #434956;
+    --theme-on-secondary: #FFFFFF;
+    --theme-text: #111318;
+    --theme-text-secondary: #434956;
+    --theme-text-muted: #646B7A;
+    --theme-border: rgba(17, 19, 24, 0.1);
+    --theme-border-strong: rgba(17, 19, 24, 0.16);
+    --hairline-gold: rgba(82, 88, 102, 0.32);
+  }
+
+  /* 1. Crimson Royal (Default Dark Theme) */
+  .dark,
+  .dark[data-color-theme="crimson_royal"] {
+    --theme-bg: #101116;
+    --theme-surface: #1C1E27;
+    --theme-surface-alt: #242733;
+    --theme-primary: #E60046;
+    --theme-primary-hover: #FF1F63;
+    --theme-primary-readable: #FF5C8D;
+    --theme-on-primary: #FFFFFF;
+    --theme-secondary: #D4AF66;
+    --theme-secondary-readable: #E2C382;
+    --theme-on-secondary: #101116;
+    --theme-text: #F4F1EC;
+    --theme-text-secondary: #C8C3BA;
+    --theme-text-muted: #928E87;
+    --theme-border: rgba(244, 241, 236, 0.1);
+    --theme-border-strong: rgba(244, 241, 236, 0.16);
+    --hairline-gold: rgba(212, 175, 102, 0.38);
+    color-scheme: dark;
+  }
+
+  /* 2. Neon Cyber */
+  .dark[data-color-theme="neon_cyber"] {
+    --theme-bg: #0B0D14;
+    --theme-surface: #171B2B;
+    --theme-surface-alt: #1F253B;
+    --theme-primary: #FF176B;
+    --theme-primary-hover: #FF3D84;
+    --theme-primary-readable: #FF6B9F;
+    --theme-on-primary: #FFFFFF;
+    --theme-secondary: #8B5CF6;
+    --theme-secondary-readable: #A78BFA;
+    --theme-on-secondary: #FFFFFF;
+    --theme-text: #E8EAF2;
+    --theme-text-secondary: #BDC3D8;
+    --theme-text-muted: #8890AB;
+    --theme-border: rgba(232, 234, 242, 0.1);
+    --theme-border-strong: rgba(232, 234, 242, 0.16);
+    --hairline-gold: rgba(139, 92, 246, 0.42);
+    color-scheme: dark;
+  }
+
+  /* 3. Blood Moon */
+  .dark[data-color-theme="blood_moon"] {
+    --theme-bg: #0D0D0F;
+    --theme-surface: #252124;
+    --theme-surface-alt: #302A2E;
+    --theme-primary: #D62828;
+    --theme-primary-hover: #EA3C3C;
+    --theme-primary-readable: #F87171;
+    --theme-on-primary: #FFFFFF;
+    --theme-secondary: #9F1239;
+    --theme-secondary-readable: #FB7185;
+    --theme-on-secondary: #FFFFFF;
+    --theme-text: #E5DAD8;
+    --theme-text-secondary: #C5B6B4;
+    --theme-text-muted: #948583;
+    --theme-border: rgba(229, 218, 216, 0.1);
+    --theme-border-strong: rgba(229, 218, 216, 0.16);
+    --hairline-gold: rgba(159, 18, 57, 0.46);
+    color-scheme: dark;
+  }
+
+  /* 4. Silver Crown */
+  .dark[data-color-theme="silver_crown"] {
+    --theme-bg: #111318;
+    --theme-surface: #252A32;
+    --theme-surface-alt: #2E343E;
+    --theme-primary: #E60066;
+    --theme-primary-hover: #FF1A75;
+    --theme-primary-readable: #FF66A6;
+    --theme-on-primary: #FFFFFF;
+    --theme-secondary: #B8B9C0;
+    --theme-secondary-readable: #D4D5DC;
+    --theme-on-secondary: #111318;
+    --theme-text: #F5F5F5;
+    --theme-text-secondary: #C8CAD0;
+    --theme-text-muted: #9296A1;
+    --theme-border: rgba(245, 245, 245, 0.1);
+    --theme-border-strong: rgba(245, 245, 245, 0.16);
+    --hairline-gold: rgba(184, 185, 192, 0.38);
     color-scheme: dark;
   }
 
   html {
-    background-color: var(--bg-canvas);
-    color: var(--text-primary);
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
     font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
     overflow-x: clip;
@@ -46,9 +189,11 @@
   }
 
   body {
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
     overflow-x: clip;
     max-width: 100%;
-    -webkit-tap-highlight-color: rgba(230, 0, 102, 0.14);
+    -webkit-tap-highlight-color: color-mix(in oklab, var(--theme-primary) 16%, transparent);
   }
 
   h1, h2, h3, h4, .font-display {
@@ -66,7 +211,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-gold);
+    outline: 2px solid var(--theme-secondary-readable);
     outline-offset: 2px;
   }
 
@@ -99,6 +244,363 @@
     input[type="radio"] {
       min-width: 20px;
       min-height: 20px;
+    }
+  }
+}
+
+/* Site-Wide Semantic Theme Token Mapping for UI Components (Excludes [data-theme-preview] cards) */
+@layer utilities {
+  html[data-color-theme] :where(:not([data-theme-preview], [data-theme-preview] *)) {
+    /* Primary Accent & Interactive States */
+    &.bg-\[\#E60066\],
+    &.focus\:bg-\[\#E60066\]:focus,
+    &.hover\:bg-\[\#E60066\]:hover {
+      background-color: var(--theme-primary);
+      color: var(--theme-on-primary);
+    }
+
+    &.hover\:bg-\[\#FF1A75\]:hover {
+      background-color: var(--theme-primary-hover);
+      color: var(--theme-on-primary);
+    }
+
+    &.bg-\[\#E60066\]\/\[0\.03\] {
+      background-color: color-mix(in oklab, var(--theme-primary) 3%, transparent);
+    }
+    &.bg-\[\#E60066\]\/5 {
+      background-color: color-mix(in oklab, var(--theme-primary) 5%, transparent);
+    }
+    &.bg-\[\#E60066\]\/6,
+    &.bg-\[\#E60066\]\/\[0\.06\] {
+      background-color: color-mix(in oklab, var(--theme-primary) 6%, transparent);
+    }
+    &.bg-\[\#E60066\]\/8 {
+      background-color: color-mix(in oklab, var(--theme-primary) 8%, transparent);
+    }
+    &.bg-\[\#E60066\]\/10,
+    &.hover\:bg-\[\#E60066\]\/10:hover {
+      background-color: color-mix(in oklab, var(--theme-primary) 10%, transparent);
+    }
+    &.bg-\[\#E60066\]\/12,
+    &.hover\:bg-\[\#E60066\]\/12:hover {
+      background-color: color-mix(in oklab, var(--theme-primary) 12%, transparent);
+    }
+    &.hover\:bg-\[\#E60066\]\/14:hover {
+      background-color: color-mix(in oklab, var(--theme-primary) 14%, transparent);
+    }
+    &.bg-\[\#E60066\]\/15 {
+      background-color: color-mix(in oklab, var(--theme-primary) 15%, transparent);
+    }
+    &.bg-\[\#E60066\]\/20,
+    &.hover\:bg-\[\#E60066\]\/20:hover {
+      background-color: color-mix(in oklab, var(--theme-primary) 20%, transparent);
+    }
+
+    &.border-\[\#E60066\],
+    &.focus\:border-\[\#E60066\]:focus,
+    &.hover\:border-\[\#E60066\]:hover {
+      border-color: var(--theme-primary);
+    }
+    &.border-\[\#E60066\]\/20 {
+      border-color: color-mix(in oklab, var(--theme-primary) 20%, transparent);
+    }
+    &.border-\[\#E60066\]\/30 {
+      border-color: color-mix(in oklab, var(--theme-primary) 30%, transparent);
+    }
+    &.border-\[\#E60066\]\/35 {
+      border-color: color-mix(in oklab, var(--theme-primary) 35%, transparent);
+    }
+    &.border-\[\#E60066\]\/40 {
+      border-color: color-mix(in oklab, var(--theme-primary) 40%, transparent);
+    }
+    &.border-\[\#E60066\]\/45,
+    &.hover\:border-\[\#E60066\]\/45:hover {
+      border-color: color-mix(in oklab, var(--theme-primary) 45%, transparent);
+    }
+    &.border-\[\#E60066\]\/60 {
+      border-color: color-mix(in oklab, var(--theme-primary) 60%, transparent);
+    }
+
+    &.text-\[\#E60066\],
+    &.text-\[\#C80058\],
+    &.text-\[\#FF1A75\],
+    &.hover\:text-\[\#E60066\]:hover {
+      color: var(--theme-primary-readable);
+    }
+
+    &.accent-\[\#E60066\] {
+      accent-color: var(--theme-primary);
+    }
+    &.selection\:bg-\[\#E60066\]::selection {
+      background-color: var(--theme-primary);
+    }
+
+    /* Secondary Accent & Highlights */
+    &.bg-\[\#D4AF37\] {
+      background-color: var(--theme-secondary);
+      color: var(--theme-on-secondary);
+    }
+    &.bg-\[\#9A721E\]\/10,
+    &.bg-\[\#D4AF37\]\/10,
+    &.bg-\[\#D4AF65\]\/10,
+    &.hover\:bg-\[\#D4AF37\]\/10:hover {
+      background-color: color-mix(in oklab, var(--theme-secondary) 10%, transparent);
+    }
+    &.bg-\[\#D4AF37\]\/8,
+    &.bg-\[\#D4AF65\]\/8,
+    &.bg-\[\#D4AF65\]\/\[0\.08\] {
+      background-color: color-mix(in oklab, var(--theme-secondary) 8%, transparent);
+    }
+    &.bg-\[\#D4AF37\]\/12,
+    &.bg-\[\#D4AF65\]\/12 {
+      background-color: color-mix(in oklab, var(--theme-secondary) 12%, transparent);
+    }
+    &.bg-\[\#D4AF37\]\/15,
+    &.bg-\[\#D4AF65\]\/15,
+    &.hover\:bg-\[\#D4AF65\]\/15:hover {
+      background-color: color-mix(in oklab, var(--theme-secondary) 15%, transparent);
+    }
+    &.bg-\[\#D4AF37\]\/18 {
+      background-color: color-mix(in oklab, var(--theme-secondary) 18%, transparent);
+    }
+    &.bg-\[\#D4AF37\]\/20,
+    &.bg-\[\#D4AF65\]\/20,
+    &.hover\:bg-\[\#D4AF37\]\/20:hover,
+    &.hover\:bg-\[\#D4AF65\]\/20:hover,
+    &.hover\:bg-\[\#9A721E\]\/20:hover {
+      background-color: color-mix(in oklab, var(--theme-secondary) 20%, transparent);
+    }
+    &.bg-\[\#D4AF37\]\/25,
+    &.hover\:bg-\[\#D4AF37\]\/25:hover,
+    &.hover\:bg-\[\#D4AF65\]\/25:hover {
+      background-color: color-mix(in oklab, var(--theme-secondary) 25%, transparent);
+    }
+    &.hover\:bg-\[\#D4AF65\]\/30:hover {
+      background-color: color-mix(in oklab, var(--theme-secondary) 30%, transparent);
+    }
+
+    &.border-\[\#D4AF37\],
+    &.hover\:border-\[\#D4AF37\]:hover,
+    &.hover\:border-\[\#D4AF65\]:hover,
+    &.hover\:border-\[\#9A721E\]:hover {
+      border-color: var(--theme-secondary);
+    }
+    &.border-\[\#9A721E\]\/25 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 25%, transparent);
+    }
+    &.border-\[\#D4AF65\]\/30 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 30%, transparent);
+    }
+    &.border-\[\#9A721E\]\/35,
+    &.border-\[\#D4AF37\]\/35,
+    &.border-\[\#D4AF65\]\/35 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 35%, transparent);
+    }
+    &.border-\[\#D4AF65\]\/40 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 40%, transparent);
+    }
+    &.border-\[\#9A721E\]\/45,
+    &.border-\[\#D4AF37\]\/45,
+    &.border-\[\#D4AF65\]\/45 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 45%, transparent);
+    }
+    &.border-\[\#9A721E\]\/50,
+    &.border-\[\#D4AF37\]\/50,
+    &.border-\[\#D4AF65\]\/50 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 50%, transparent);
+    }
+    &.border-\[\#D4AF37\]\/55 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 55%, transparent);
+    }
+    &.border-\[\#D4AF37\]\/60,
+    &.border-\[\#D4AF65\]\/60,
+    &.hover\:border-\[\#D4AF37\]\/60:hover {
+      border-color: color-mix(in oklab, var(--theme-secondary) 60%, transparent);
+    }
+    &.hover\:border-\[\#9A721E\]\/70:hover {
+      border-color: color-mix(in oklab, var(--theme-secondary) 70%, transparent);
+    }
+
+    &.text-\[\#9A721E\],
+    &.text-\[\#8A6510\],
+    &.text-\[\#D4AF37\],
+    &.text-\[\#D4AF65\],
+    &.text-\[\#F2D27A\],
+    &.hover\:text-\[\#9A721E\]:hover,
+    &.hover\:text-\[\#F2D27A\]:hover {
+      color: var(--theme-secondary-readable);
+    }
+
+    &.accent-\[\#D4AF37\],
+    &.accent-\[\#D4AF65\] {
+      accent-color: var(--theme-secondary);
+    }
+    &.fill-\[\#D4AF37\]\/25 {
+      fill: color-mix(in oklab, var(--theme-secondary) 25%, transparent);
+    }
+
+    /* Keep text crisp on primary pill/button combos */
+    &.bg-\[\#E60066\].text-white,
+    &.bg-\[\#E60066\].dark\:text-white {
+      color: var(--theme-on-primary);
+    }
+  }
+
+  /* Dark Mode Theme Mapping for Backgrounds, Surfaces & Text */
+  html.dark[data-color-theme] :where(:not([data-theme-preview], [data-theme-preview] *)) {
+    &.dark\:bg-\[\#101318\],
+    &.dark\:hover\:bg-\[\#101318\]:hover {
+      background-color: var(--theme-bg);
+    }
+    &.dark\:bg-\[\#101318\]\/50 {
+      background-color: color-mix(in oklab, var(--theme-bg) 50%, transparent);
+    }
+    &.dark\:bg-\[\#101318\]\/60 {
+      background-color: color-mix(in oklab, var(--theme-bg) 60%, transparent);
+    }
+    &.dark\:bg-\[\#101318\]\/70 {
+      background-color: color-mix(in oklab, var(--theme-bg) 70%, transparent);
+    }
+    &.dark\:bg-\[\#101318\]\/75 {
+      background-color: color-mix(in oklab, var(--theme-bg) 75%, transparent);
+    }
+    &.dark\:bg-\[\#101318\]\/80 {
+      background-color: color-mix(in oklab, var(--theme-bg) 80%, transparent);
+    }
+    &.dark\:bg-\[\#101318\]\/85 {
+      background-color: color-mix(in oklab, var(--theme-bg) 85%, transparent);
+    }
+    &.dark\:bg-\[\#101318\]\/90 {
+      background-color: color-mix(in oklab, var(--theme-bg) 90%, transparent);
+    }
+
+    &.dark\:bg-\[\#181B22\],
+    &.dark\:bg-\[\#14171F\],
+    &.dark\:bg-\[\#1E222B\],
+    &.dark\:disabled\:hover\:bg-\[\#181B22\]:disabled:hover {
+      background-color: var(--theme-surface);
+    }
+    &.dark\:bg-\[\#181B22\]\/70 {
+      background-color: color-mix(in oklab, var(--theme-surface) 70%, transparent);
+    }
+    &.dark\:bg-\[\#181B22\]\/80,
+    &.dark\:bg-\[\#1E222B\]\/80 {
+      background-color: color-mix(in oklab, var(--theme-surface) 80%, transparent);
+    }
+    &.dark\:bg-\[\#181B22\]\/95,
+    &.dark\:bg-\[\#14171F\]\/95 {
+      background-color: color-mix(in oklab, var(--theme-surface) 95%, transparent);
+    }
+    &.dark\:bg-\[\#252A35\] {
+      background-color: var(--theme-surface-alt);
+    }
+
+    &.dark\:bg-\[\#E60066\],
+    &.dark\:hover\:bg-\[\#E60066\]:hover {
+      background-color: var(--theme-primary);
+      color: var(--theme-on-primary);
+    }
+    &.dark\:bg-\[\#E60066\]\/10 {
+      background-color: color-mix(in oklab, var(--theme-primary) 10%, transparent);
+    }
+    &.dark\:bg-\[\#E60066\]\/\[0\.12\] {
+      background-color: color-mix(in oklab, var(--theme-primary) 12%, transparent);
+    }
+    &.dark\:bg-\[\#E60066\]\/14 {
+      background-color: color-mix(in oklab, var(--theme-primary) 14%, transparent);
+    }
+    &.dark\:bg-\[\#E60066\]\/15 {
+      background-color: color-mix(in oklab, var(--theme-primary) 15%, transparent);
+    }
+    &.dark\:bg-\[\#E60066\]\/25:hover {
+      background-color: color-mix(in oklab, var(--theme-primary) 25%, transparent);
+    }
+    &.dark\:hover\:border-\[\#FF1A75\]:hover {
+      border-color: var(--theme-primary-hover);
+    }
+    &.dark\:hover\:border-\[\#FF1A75\]\/50:hover {
+      border-color: color-mix(in oklab, var(--theme-primary-hover) 50%, transparent);
+    }
+
+    &.dark\:bg-\[\#D4AF37\],
+    &.dark\:bg-\[\#D4AF65\] {
+      background-color: var(--theme-secondary);
+      color: var(--theme-on-secondary);
+    }
+    &.dark\:hover\:bg-\[\#E7C658\]:hover {
+      background-color: var(--theme-secondary-readable);
+      color: var(--theme-on-secondary);
+    }
+    &.dark\:bg-\[\#D4AF37\]\/10 {
+      background-color: color-mix(in oklab, var(--theme-secondary) 10%, transparent);
+    }
+    &.dark\:bg-\[\#D4AF37\]\/15 {
+      background-color: color-mix(in oklab, var(--theme-secondary) 15%, transparent);
+    }
+    &.dark\:border-\[\#D4AF37\]\/25 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 25%, transparent);
+    }
+    &.dark\:border-\[\#D4AF37\]\/40 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 40%, transparent);
+    }
+    &.dark\:border-\[\#D4AF37\]\/45 {
+      border-color: color-mix(in oklab, var(--theme-secondary) 45%, transparent);
+    }
+    &.dark\:hover\:border-\[\#D4AF37\]:hover {
+      border-color: var(--theme-secondary);
+    }
+    &.dark\:hover\:border-\[\#D4AF37\]\/70:hover {
+      border-color: color-mix(in oklab, var(--theme-secondary) 70%, transparent);
+    }
+
+    /* Dark Mode Texts */
+    &.dark\:text-\[\#F5F5F5\],
+    &.dark\:text-\[\#FFFFFF\],
+    &.dark\:text-white:not(.bg-\[\#E60066\]):not(.dark\:bg-\[\#E60066\]),
+    &.dark\:hover\:text-\[\#F5F5F5\]:hover {
+      color: var(--theme-text);
+    }
+    &.dark\:text-\[\#BEBBB5\],
+    &.dark\:text-\[\#D4D2CD\] {
+      color: var(--theme-text-secondary);
+    }
+    &.dark\:text-\[\#BEBBB5\]\/70 {
+      color: color-mix(in oklab, var(--theme-text-secondary) 70%, transparent);
+    }
+    &.dark\:text-\[\#9297A2\],
+    &.dark\:text-\[\#A5A7AE\] {
+      color: var(--theme-text-muted);
+    }
+    &.dark\:text-\[\#101318\] {
+      color: var(--theme-bg);
+    }
+    &.dark\:bg-\[\#D4AF65\].dark\:text-\[\#101318\],
+    &.dark\:bg-\[\#D4AF37\].dark\:text-\[\#101318\] {
+      color: var(--theme-on-secondary);
+    }
+
+    &.dark\:text-\[\#FF4D94\],
+    &.dark\:text-\[\#FF8AB5\],
+    &.dark\:text-\[\#FF1A75\],
+    &.dark\:hover\:text-\[\#FF1A75\]:hover {
+      color: var(--theme-primary-readable);
+    }
+    &.dark\:text-\[\#F2D27A\],
+    &.dark\:text-\[\#D4AF65\],
+    &.dark\:text-\[\#D4AF37\],
+    &.dark\:hover\:text-\[\#D4AF65\]:hover,
+    &.dark\:hover\:text-\[\#F2D27A\]:hover {
+      color: var(--theme-secondary-readable);
+    }
+
+    &.dark\:border-white\/\[0\.08\],
+    &.dark\:border-white\/8 {
+      border-color: var(--theme-border);
+    }
+    &.dark\:border-white\/10,
+    &.dark\:border-white\/12,
+    &.dark\:border-white\/15 {
+      border-color: var(--theme-border-strong);
     }
   }
 }
@@ -144,13 +646,13 @@
 }
 
 .glass-surface {
-  background: rgba(255, 255, 255, 0.9);
+  background: color-mix(in oklab, var(--theme-surface) 90%, transparent);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 
 .dark .glass-surface {
-  background: rgba(16, 19, 24, 0.88);
+  background: color-mix(in oklab, var(--theme-bg) 90%, transparent);
 }
 
 .surface-elevated {
@@ -167,47 +669,47 @@
 
 .editorial-hero-glow {
   background:
-    radial-gradient(62% 52% at 80% 18%, rgba(230, 0, 102, 0.06) 0%, rgba(230, 0, 102, 0) 70%),
-    radial-gradient(48% 42% at 15% 78%, rgba(154, 114, 30, 0.07) 0%, rgba(154, 114, 30, 0) 70%),
-    #F5F6F8;
+    radial-gradient(62% 52% at 80% 18%, color-mix(in oklab, var(--theme-primary) 7%, transparent) 0%, transparent 70%),
+    radial-gradient(48% 42% at 15% 78%, color-mix(in oklab, var(--theme-secondary) 8%, transparent) 0%, transparent 70%),
+    var(--theme-bg);
 }
 
 .dark .editorial-hero-glow {
   background:
-    radial-gradient(62% 52% at 80% 18%, rgba(230, 0, 102, 0.13) 0%, rgba(230, 0, 102, 0) 70%),
-    radial-gradient(48% 42% at 15% 78%, rgba(212, 175, 55, 0.08) 0%, rgba(212, 175, 55, 0) 70%),
-    #101318;
+    radial-gradient(62% 52% at 80% 18%, color-mix(in oklab, var(--theme-primary) 14%, transparent) 0%, transparent 70%),
+    radial-gradient(48% 42% at 15% 78%, color-mix(in oklab, var(--theme-secondary) 9%, transparent) 0%, transparent 70%),
+    var(--theme-bg);
 }
 
 .gold-hairline {
   height: 1px;
   background: linear-gradient(
     90deg,
-    rgba(212, 175, 55, 0) 0%,
+    transparent 0%,
     var(--hairline-gold) 50%,
-    rgba(212, 175, 55, 0) 100%
+    transparent 100%
   );
 }
 
 .studio-stage {
   background:
-    radial-gradient(circle at 50% 35%, rgba(230, 0, 102, 0.07) 0%, rgba(235, 238, 243, 0) 65%),
-    #EBEEF3;
+    radial-gradient(circle at 50% 35%, color-mix(in oklab, var(--theme-primary) 7%, transparent) 0%, transparent 65%),
+    var(--theme-surface-alt);
 }
 
 .dark .studio-stage {
   background:
-    radial-gradient(circle at 50% 35%, rgba(230, 0, 102, 0.12) 0%, rgba(16, 19, 24, 0) 65%),
-    #101318;
+    radial-gradient(circle at 50% 35%, color-mix(in oklab, var(--theme-primary) 12%, transparent) 0%, transparent 65%),
+    var(--theme-bg);
 }
 
 /* Editorial Anime Poster Mood Tokens */
 .poster-card-root {
-  --poster-accent: #D4AF37;
-  --poster-glow: rgba(212, 175, 55, 0.22);
-  --poster-tint: rgba(16, 19, 24, 0.97);
-  --poster-badge-bg: rgba(16, 19, 24, 0.72);
-  --poster-badge-border: rgba(212, 175, 55, 0.42);
+  --poster-accent: var(--theme-secondary);
+  --poster-glow: color-mix(in oklab, var(--theme-secondary) 22%, transparent);
+  --poster-tint: color-mix(in oklab, var(--theme-bg) 97%, transparent);
+  --poster-badge-bg: color-mix(in oklab, var(--theme-bg) 74%, transparent);
+  --poster-badge-border: color-mix(in oklab, var(--theme-secondary) 42%, transparent);
 }
 
 .poster-card-root[data-poster-mood="action"] {
@@ -279,9 +781,9 @@
   height: 1px;
   background: linear-gradient(
     270deg,
-    rgba(212, 175, 55, 0.88) 0%,
-    rgba(242, 210, 122, 0.5) 55%,
-    rgba(212, 175, 55, 0) 100%
+    color-mix(in oklab, var(--theme-secondary) 88%, transparent) 0%,
+    color-mix(in oklab, var(--theme-secondary-readable) 50%, transparent) 55%,
+    transparent 100%
   );
 }
 
@@ -289,9 +791,9 @@
   height: 1px;
   background: linear-gradient(
     270deg,
-    rgba(212, 175, 55, 0.9) 0%,
-    rgba(230, 0, 102, 0.55) 55%,
-    rgba(230, 0, 102, 0) 100%
+    color-mix(in oklab, var(--theme-secondary) 90%, transparent) 0%,
+    color-mix(in oklab, var(--theme-primary) 55%, transparent) 55%,
+    transparent 100%
   );
 }
 

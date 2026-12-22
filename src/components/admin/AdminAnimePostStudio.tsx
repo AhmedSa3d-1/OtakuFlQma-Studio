@@ -12,7 +12,6 @@ import {
   ExternalLink,
   FolderArchive,
   Gem,
-  Globe,
   Image as ImageIcon,
   Images,
   Languages,
@@ -20,14 +19,11 @@ import {
   ListChecks,
   ListOrdered,
   Loader2,
-  Maximize2,
   Megaphone,
-  Minimize2,
   Newspaper,
   Plus,
   Quote,
   RefreshCw,
-  Scan,
   Search,
   Share2,
   Sparkles,
@@ -79,6 +75,14 @@ import { createZipBlob, triggerBlobDownload, type ZipEntryInput } from '../../ut
 import { GlobalAnimeSearchBox } from './GlobalAnimeSearchBox';
 import { MultiPlatformCaptionBox } from './MultiPlatformCaptionBox';
 import { StudioPresetsQueuePanel } from './StudioPresetsQueuePanel';
+import {
+  StudioMobileAspectBar,
+  StudioPreviewActionDock,
+  StudioPreviewToolbar,
+  StudioSafeZoneOverlay,
+  StudioSeasonHeader,
+  StudioSmartFillBanner,
+} from './StudioSharedUI';
 import { StudioStyleControls } from './StudioStyleControls';
 import { fetchFreeAnimeNews, type LiveAnimeNewsItem } from '../../utils/freeAnimeNews';
 import { translateAnimeMetadataWithGemini } from '../../utils/api';
@@ -2353,89 +2357,19 @@ export function AdminAnimePostStudio({
 
   return (
     <div className="min-w-0 space-y-4 sm:space-y-6 pb-4 md:pb-0">
-      {/* Studio Header & Template Switcher */}
-      <div className="flex flex-col gap-3 sm:gap-4 border-b border-[#101318]/10 pb-3.5 sm:pb-5 dark:border-white/10">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          <div className="min-w-0">
-            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#101318] dark:text-white">
-              صانع بوستات الأنمي الاحترافية
-            </h1>
-            <p className="mt-1 hidden text-xs text-[#4B5563] sm:block dark:text-[#BEBBB5]">
-              ثيمات متعددة، خطوط عربية مخصصة، تير ليست، كاروسيل توب 5/10 مع تصدير ZIP وحفظ القوالب والطابور.
-            </p>
-          </div>
-
-          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
-            {/* Single-Season vs All-Seasons Toggle */}
-            <div className="inline-flex items-center rounded-lg border border-[#101318]/15 bg-[#EBEEF3] p-0.5 dark:border-white/15 dark:bg-[#181B22]">
-              <button
-                type="button"
-                onClick={() => setSeasonMode('single')}
-                className={`min-h-[38px] sm:min-h-0 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                  seasonMode === 'single'
-                    ? 'bg-white text-[#101318] shadow-sm dark:bg-[#E60066] dark:text-white'
-                    : 'text-[#4B5563] dark:text-[#BEBBB5]'
-                }`}
-              >
-                موسم محدد
-              </button>
-              <button
-                type="button"
-                onClick={() => setSeasonMode('all')}
-                className={`min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                  seasonMode === 'all'
-                    ? 'bg-white text-[#101318] shadow-sm dark:bg-[#E60066] dark:text-white'
-                    : 'text-[#4B5563] dark:text-[#BEBBB5]'
-                }`}
-              >
-                <Globe className="h-3.5 w-3.5" />
-                <span>كل المواسم</span>
-              </button>
-            </div>
-
-            {seasonMode === 'single' && (
-              <select
-                value={seasonKey}
-                onChange={(e) => setSeasonKey(e.target.value)}
-                aria-label="اختيار الموسم"
-                className="min-h-[40px] sm:min-h-0 flex-1 sm:flex-initial rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-bold text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
-              >
-                {seasons.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.labelAr} ({s.labelEn})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <span className="font-mono-nums inline-flex min-h-[38px] sm:min-h-0 items-center rounded-lg border border-[#101318]/12 bg-white px-2.5 py-1.5 sm:py-2 text-[11px] font-bold text-[#4B5563] dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]">
-              {items.length} أنمي
-            </span>
-          </div>
-        </div>
-
-        {/* Template Mode Tabs */}
-        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-xl bg-[#EBEEF3] p-1.5 md:flex-wrap dark:bg-[#181B22]">
-          {TEMPLATE_TABS.map(({ id, label, Icon }) => {
-            const active = templateTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTemplateTab(id)}
-                className={`inline-flex min-h-[44px] md:min-h-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#E60066] text-white shadow-sm'
-                    : 'text-[#434956] hover:bg-white/70 hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/[0.06] dark:hover:text-white'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <StudioSeasonHeader
+        title="صانع بوستات الأنمي الاحترافية"
+        subtitle="ثيمات متعددة، خطوط عربية مخصصة، تير ليست، كاروسيل توب 5/10 مع تصدير ZIP وحفظ القوالب والطابور."
+        seasonMode={seasonMode}
+        onSeasonModeChange={setSeasonMode}
+        seasonKey={seasonKey}
+        onSeasonKeyChange={setSeasonKey}
+        seasons={seasons}
+        itemCount={items.length}
+        tabs={TEMPLATE_TABS}
+        activeTab={templateTab}
+        onTabChange={setTemplateTab}
+      />
 
       {/* Main Studio Grid */}
       <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-12 items-start">
@@ -2464,33 +2398,14 @@ export function AdminAnimePostStudio({
             onRedo={styleHistory.redo}
             contentSlot={
               <div className="space-y-4">
-                {/* Per-Template Contextual Smart Random Fill / Live Source Fetch */}
-                <div className="rounded-xl border border-[#D4AF37]/45 bg-gradient-to-l from-[#D4AF37]/12 via-[#E60066]/8 to-transparent p-3 dark:from-[#D4AF37]/15 dark:via-[#E60066]/10">
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-extrabold text-[#101318] dark:text-white flex items-center gap-1.5">
-                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
-                        <span>ملء عشوائي / جلب ذكي للقالب</span>
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[#4B5563] dark:text-[#BEBBB5]">
-                        {smartFillActionMeta.subtitle}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleSmartFillTemplate()}
-                      disabled={smartFillLoading}
-                      className="inline-flex min-h-[42px] sm:min-h-[38px] w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#101318] px-3 py-2 text-[11px] font-extrabold text-[#F2D27A] shadow-sm transition hover:bg-[#1E2430] disabled:opacity-60 dark:bg-[#D4AF37] dark:text-[#101318] dark:hover:bg-[#E7C658]"
-                    >
-                      {smartFillLoading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      )}
-                      <span>{smartFillLoading ? 'جارٍ الجلب والتعبئة...' : smartFillActionMeta.label}</span>
-                    </button>
-                  </div>
-                </div>
+                <StudioSmartFillBanner
+                  title="ملء عشوائي / جلب ذكي للقالب"
+                  subtitle={smartFillActionMeta.subtitle}
+                  buttonLabel={smartFillActionMeta.label}
+                  loadingLabel="جارٍ الجلب والتعبئة..."
+                  loading={smartFillLoading}
+                  onAction={() => void handleSmartFillTemplate()}
+                />
           {/* Template-Specific Controls */}
           {templateTab === 'spotlight' && (
             <div className="space-y-4">
@@ -4440,51 +4355,15 @@ export function AdminAnimePostStudio({
             focusMode ? 'xl:col-span-12' : 'xl:col-span-7 xl:sticky xl:top-20'
           } order-1 xl:order-2 min-w-0 max-w-full flex flex-col items-center justify-center rounded-2xl border border-[#101318]/10 bg-[#EBEEF3] p-2.5 sm:p-5 lg:p-7 dark:border-white/10 dark:bg-[#14171F]`}
         >
-          <div className="mb-3 flex flex-wrap w-full items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[#101318] dark:text-white flex items-center gap-2">
-              <ImageIcon className="h-4 w-4 text-[#E60066]" />
-              <span>معاينة التصميم المباشرة ({SOCIAL_ASPECT_PRESETS[aspect].ratioLabel})</span>
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowSafeZones((prev) => !prev)}
-                aria-pressed={showSafeZones}
-                title="دليل بصري لحدود الأمان فوق المعاينة فقط — لا يظهر في الصورة المصدّرة"
-                className={`inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
-                  showSafeZones
-                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                    : 'border-[#101318]/15 bg-white text-[#101318] hover:border-emerald-500/50 dark:border-white/15 dark:bg-[#181B22] dark:text-white'
-                }`}
-              >
-                <Scan className="h-3.5 w-3.5" />
-                <span>حدود الأمان</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFocusMode((prev) => !prev)}
-                aria-pressed={focusMode}
-                title={focusMode ? 'إظهار لوحة التحكم' : 'طي لوحة التحكم وتكبير المعاينة'}
-                className={`inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
-                  focusMode
-                    ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
-                    : 'border-[#101318]/15 bg-white text-[#101318] hover:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white'
-                }`}
-              >
-                {focusMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                <span>{focusMode ? 'إظهار الأدوات' : 'وضع التركيز'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleGenerate()}
-                disabled={rendering}
-                className="inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-3 py-1.5 text-[11px] font-bold text-[#101318] hover:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${rendering ? 'animate-spin' : ''}`} />
-                <span>تحديث المعاينة</span>
-              </button>
-            </div>
-          </div>
+          <StudioPreviewToolbar
+            titleLabel={`معاينة التصميم المباشرة (${SOCIAL_ASPECT_PRESETS[aspect].ratioLabel})`}
+            showSafeZones={showSafeZones}
+            onToggleSafeZones={() => setShowSafeZones((prev) => !prev)}
+            focusMode={focusMode}
+            onToggleFocusMode={() => setFocusMode((prev) => !prev)}
+            onRefresh={() => void handleGenerate()}
+            refreshing={rendering}
+          />
 
           {/* Interactive Carousel Slide Navigator */}
           {templateTab === 'carousel_top' && (
@@ -4545,49 +4424,7 @@ export function AdminAnimePostStudio({
                 alt="معاينة بوست الأنمي"
                 className={`${focusMode ? 'studio-preview-img-focus' : 'studio-preview-img'} block h-auto max-w-full w-auto object-contain`}
               />
-              {showSafeZones && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none select-none absolute inset-0"
-                >
-                  {aspect === 'story_9x16' ? (
-                    <>
-                      <div className="absolute inset-x-0 top-0 h-[13.5%] border-b border-dashed border-rose-400/90 bg-rose-500/20 flex items-end justify-center pb-1.5">
-                        <span className="rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                          واجهة الحساب / العنوان (14%)
-                        </span>
-                      </div>
-                      <div className="absolute inset-x-0 bottom-0 h-[19%] border-t border-dashed border-rose-400/90 bg-rose-500/20 flex items-start justify-center pt-1.5">
-                        <span className="rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                          منطقة التفاعل والوصف (19%)
-                        </span>
-                      </div>
-                      <div className="absolute left-0 top-[42%] bottom-[19%] w-[13%] border-r border-dashed border-amber-300/85 bg-amber-500/18 flex items-center justify-center">
-                        <span className="-rotate-90 whitespace-nowrap rounded bg-black/70 px-1 py-0.5 text-[9px] font-bold text-amber-200">
-                          أزرار التفاعل
-                        </span>
-                      </div>
-                      <div className="absolute inset-x-[6%] top-[13.5%] bottom-[19%] rounded-md border-2 border-dashed border-emerald-400/85">
-                        <span className="absolute right-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
-                          المنطقة الآمنة (9:16)
-                        </span>
-                      </div>
-                    </>
-                  ) : aspect === 'portrait_4x5' ? (
-                    <div className="absolute inset-[6%] rounded-md border-2 border-dashed border-emerald-400/85">
-                      <span className="absolute right-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                        منطقة الأمان (4:5)
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="absolute inset-[7%] rounded-md border-2 border-dashed border-emerald-400/85">
-                      <span className="absolute right-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                        منطقة الأمان (1:1)
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
+              {showSafeZones && <StudioSafeZoneOverlay aspect={aspect} />}
             </div>
           ) : (
             <div className="flex h-[280px] sm:h-[440px] w-full max-w-[440px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#101318]/20 text-xs text-[#646B7A] dark:border-white/15">
@@ -4595,81 +4432,30 @@ export function AdminAnimePostStudio({
             </div>
           )}
 
-          {/* Mobile Quick Aspect Ratio Switcher */}
-          <div className="mt-3 grid w-full grid-cols-3 gap-1.5 md:hidden">
-            {(Object.keys(SOCIAL_ASPECT_PRESETS) as SocialAspectPreset[]).map((pKey) => {
-              const spec = SOCIAL_ASPECT_PRESETS[pKey];
-              const active = aspect === pKey;
-              return (
-                <button
-                  key={pKey}
-                  type="button"
-                  onClick={() => setAspect(pKey)}
-                  className={`min-h-[44px] rounded-xl border px-2 py-2 text-center transition-colors ${
-                    active
-                      ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
-                      : 'border-[#101318]/12 bg-white text-[#4B5563] dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]'
-                  }`}
-                >
-                  <span className="block text-[11px] font-bold whitespace-nowrap">{spec.shortLabel}</span>
-                  <span className="block font-mono-nums text-[10px] opacity-80">{spec.ratioLabel}</span>
-                </button>
-              );
-            })}
-          </div>
+          <StudioMobileAspectBar aspect={aspect} onChange={setAspect} />
 
-          {/* Mobile & Tablet Quick Save, Share & Queue Dock (replaces bottom-bar overlap) */}
-          <div className="mt-3 w-full space-y-2 border-t border-[#101318]/10 pt-3 xl:hidden dark:border-white/10">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadCurrent}
-                disabled={!previewUrl || rendering}
-                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 py-2 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
-              >
-                <Download className="h-4 w-4 shrink-0" />
-                <span className="truncate">
-                  {templateTab === 'carousel_top'
-                    ? `حفظ الشريحة (${clampedCarouselSlide + 1})`
-                    : 'حفظ التصميم (PNG)'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleShareNative()}
-                disabled={!previewUrl || sharing}
-                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 bg-white px-3 py-2 text-xs font-extrabold text-[#101318] transition-colors hover:border-[#E60066] disabled:opacity-60 dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
-              >
-                <Share2 className="h-4 w-4 shrink-0 text-[#E60066]" />
-                <span>{sharing ? 'جارٍ التجهيز...' : 'مشاركة مباشرة'}</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleExportZipBundle}
-                disabled={batchExporting || (items.length === 0 && !isStandaloneEditorialTab(templateTab))}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/55 bg-[#D4AF37]/12 px-3 py-2 text-xs font-bold text-[#9A721E] transition-colors hover:bg-[#D4AF37]/20 disabled:opacity-60 dark:text-[#F2D27A] whitespace-nowrap"
-              >
-                <FolderArchive className="h-4 w-4 shrink-0" />
-                <span className="truncate">
-                  {batchExporting
-                    ? 'جارٍ الضغط...'
-                    : templateTab === 'carousel_top'
-                      ? `كل الشرائح (${totalCarouselSlides}) ZIP`
-                      : 'كل المقاسات (ZIP)'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void quickEnqueueRef.current?.()}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/12 bg-white px-3 py-2 text-xs font-bold text-[#434956] transition-colors hover:border-[#D4AF37] dark:border-white/12 dark:bg-[#181B22] dark:text-[#F2D27A] whitespace-nowrap"
-              >
-                <CalendarClock className="h-4 w-4 shrink-0 text-[#D4AF37]" />
-                <span>إضافة للطابور</span>
-              </button>
-            </div>
-          </div>
+          <StudioPreviewActionDock
+            primaryLabel={
+              templateTab === 'carousel_top'
+                ? `حفظ الشريحة (${clampedCarouselSlide + 1})`
+                : 'حفظ التصميم (PNG)'
+            }
+            onPrimary={handleDownloadCurrent}
+            primaryDisabled={!previewUrl || rendering}
+            secondaryLabel={sharing ? 'جارٍ التجهيز...' : 'مشاركة مباشرة'}
+            onSecondary={() => void handleShareNative()}
+            secondaryDisabled={!previewUrl || sharing}
+            zipLabel={
+              batchExporting
+                ? 'جارٍ الضغط...'
+                : templateTab === 'carousel_top'
+                  ? `كل الشرائح (${totalCarouselSlides}) ZIP`
+                  : 'كل المقاسات (ZIP)'
+            }
+            onZip={handleExportZipBundle}
+            zipDisabled={batchExporting || (items.length === 0 && !isStandaloneEditorialTab(templateTab))}
+            onQueue={() => void quickEnqueueRef.current?.()}
+          />
         </div>
       </div>
     </div>

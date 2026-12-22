@@ -1,8 +1,10 @@
 const PARTICIPANT_KEY = 'otakuflqma_participant_id_v1';
 const WISHLIST_PREFIX = 'otakuflqma_wishlist_v1_';
 export const THEME_STORAGE_KEY = 'otakuflqma_theme_v1';
+export const COLOR_THEME_STORAGE_KEY = 'otakuflqma_color_theme_v1';
 
 export type ThemeMode = 'dark' | 'light';
+export type ColorThemeId = 'crimson_royal' | 'neon_cyber' | 'blood_moon' | 'silver_crown';
 
 export function loadThemePreference(): ThemeMode {
   try {
@@ -19,6 +21,31 @@ export function loadThemePreference(): ThemeMode {
 export function saveThemePreference(theme: ThemeMode): void {
   try {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadColorThemePreference(): ColorThemeId {
+  try {
+    const saved = localStorage.getItem(COLOR_THEME_STORAGE_KEY);
+    if (
+      saved === 'crimson_royal' ||
+      saved === 'neon_cyber' ||
+      saved === 'blood_moon' ||
+      saved === 'silver_crown'
+    ) {
+      return saved;
+    }
+    return 'crimson_royal';
+  } catch {
+    return 'crimson_royal';
+  }
+}
+
+export function saveColorThemePreference(colorTheme: ColorThemeId): void {
+  try {
+    localStorage.setItem(COLOR_THEME_STORAGE_KEY, colorTheme);
   } catch {
     // Ignore storage quota errors
   }

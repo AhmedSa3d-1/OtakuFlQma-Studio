@@ -7,15 +7,10 @@ import {
   Download,
   ExternalLink,
   FolderArchive,
-  Globe,
   Image as ImageIcon,
   Images,
   Loader2,
-  Maximize2,
-  Minimize2,
   Plus,
-  RefreshCw,
-  Scan,
   Share2,
   ArrowDown,
   ArrowUp,
@@ -71,6 +66,14 @@ import {
 import { GlobalAnimeSearchBox } from './GlobalAnimeSearchBox';
 import { MultiPlatformCaptionBox } from './MultiPlatformCaptionBox';
 import { StudioPresetsQueuePanel } from './StudioPresetsQueuePanel';
+import {
+  StudioMobileAspectBar,
+  StudioPreviewActionDock,
+  StudioPreviewToolbar,
+  StudioSafeZoneOverlay,
+  StudioSeasonHeader,
+  StudioSmartFillBanner,
+} from './StudioSharedUI';
 import { StudioStyleControls } from './StudioStyleControls';
 import { useStudioAnimeCatalog } from './useStudioAnimeCatalog';
 import { useStudioUndoHistory } from '../../hooks/useStudioUndoHistory';
@@ -2045,134 +2048,92 @@ export function AdminRatingsStudio({
 
   return (
     <div className="min-w-0 space-y-4 sm:space-y-6 pb-4 md:pb-0">
-      {/* Studio Header */}
-      <div className="flex flex-col gap-3 sm:gap-4 border-b border-[#101318]/10 pb-3.5 sm:pb-5 dark:border-white/10">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          <div className="min-w-0">
-            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#101318] dark:text-white flex items-center gap-2">
-              <Star className="h-5 w-5 shrink-0 text-[#F5C518] fill-[#F5C518]" />
-              <span>صانع صور تقييمات الأنمي (AniList · MAL · IMDb)</span>
-            </h1>
-            <p className="mt-1 hidden text-xs text-[#4B5563] sm:block dark:text-[#BEBBB5]">
-              جلب تلقائي لتقييمات IMDb + منصات إضافية (Crunchyroll &amp; Rotten Tomatoes) + مقارنة VS + كاروسيل توب 5.
-            </p>
-          </div>
-
-          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl border border-[#101318]/12 bg-[#F6F7F9] p-1 dark:border-white/12 dark:bg-[#101318]">
-              <button
-                type="button"
-                onClick={() => setSeasonMode('single')}
-                className={`min-h-[38px] sm:min-h-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                  seasonMode === 'single'
-                    ? 'bg-[#E60066] text-white'
-                    : 'text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-white'
-                }`}
-              >
-                موسم محدد
-              </button>
-              <button
-                type="button"
-                onClick={() => setSeasonMode('all')}
-                className={`min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                  seasonMode === 'all'
-                    ? 'bg-[#E60066] text-white'
-                    : 'text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-white'
-                }`}
-              >
-                <Globe className="h-3.5 w-3.5" />
-                <span>كل المواسم</span>
-              </button>
-            </div>
-
-            {seasonMode === 'single' && (
-              <select
-                value={seasonKey}
-                onChange={(e) => setSeasonKey(e.target.value)}
-                className="min-h-[42px] flex-1 sm:flex-none rounded-xl border border-[#101318]/15 bg-white px-3 py-2 text-xs font-semibold text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
-              >
-                {seasons.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.labelAr} ({s.year})
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        </div>
-
-        {/* Mode Switcher Strip */}
-        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-          {MODE_OPTIONS.map(({ id, label, subtitle, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setStudioMode(id);
-                if (id === 'top5_carousel') setTop5SlideIdx(0);
-              }}
-              className={`inline-flex min-h-[48px] shrink-0 items-center gap-2.5 rounded-xl border px-3.5 sm:px-4 py-2 text-right transition-colors ${
-                studioMode === id
-                  ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#8A6510] dark:text-[#F2D27A]'
-                  : 'border-[#101318]/12 bg-white text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]'
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <div>
-                <div className="text-xs font-extrabold whitespace-nowrap">{label}</div>
-                <div className="text-[10px] opacity-75 whitespace-nowrap">{subtitle}</div>
-              </div>
-            </button>
-          ))}
-        </div>
-
-        {/* Single-mode Layout Strip + Live Average */}
-        {studioMode === 'single' && (
+      <StudioSeasonHeader
+        title="صانع صور تقييمات الأنمي (AniList · MAL · IMDb)"
+        titleIcon={<Star className="h-5 w-5 shrink-0 text-[#F5C518] fill-[#F5C518]" />}
+        subtitle="جلب تلقائي لتقييمات IMDb + منصات إضافية (Crunchyroll & Rotten Tomatoes) + مقارنة VS + كاروسيل توب 5."
+        seasonMode={seasonMode}
+        onSeasonModeChange={setSeasonMode}
+        seasonKey={seasonKey}
+        onSeasonKeyChange={setSeasonKey}
+        seasons={seasons}
+        itemCount={items.length}
+        extraBottomSlot={
           <>
+            {/* Mode Switcher Strip */}
             <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-              {LAYOUT_OPTIONS.map((opt) => (
+              {MODE_OPTIONS.map(({ id, label, subtitle, Icon }) => (
                 <button
-                  key={opt.id}
+                  key={id}
                   type="button"
-                  onClick={() => setLayout(opt.id)}
-                  className={`min-h-[44px] shrink-0 rounded-xl border px-3 py-1.5 text-right transition-colors ${
-                    layout === opt.id
-                      ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
+                  onClick={() => {
+                    setStudioMode(id);
+                    if (id === 'top5_carousel') setTop5SlideIdx(0);
+                  }}
+                  className={`inline-flex min-h-[48px] shrink-0 items-center gap-2.5 rounded-xl border px-3.5 sm:px-4 py-2 text-right transition-colors ${
+                    studioMode === id
+                      ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#8A6510] dark:text-[#F2D27A]'
                       : 'border-[#101318]/12 bg-white text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]'
                   }`}
                 >
-                  <div className="text-xs font-extrabold whitespace-nowrap">{opt.label}</div>
-                  <div className="text-[10px] opacity-75 whitespace-nowrap">{opt.subtitle}</div>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <div>
+                    <div className="text-xs font-extrabold whitespace-nowrap">{label}</div>
+                    <div className="text-[10px] opacity-75 whitespace-nowrap">{subtitle}</div>
+                  </div>
                 </button>
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-[#101318]/10 bg-[#F6F7F9] px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs dark:border-white/10 dark:bg-[#181B22]">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <span className="font-bold text-[#101318] dark:text-white">المتوسط الموحّد الحالي:</span>
-                <span
-                  className="font-mono-nums rounded-lg bg-[#101318] px-2.5 py-1 text-sm font-black dark:bg-black/60"
-                  style={{ color: liveVerdict.color }}
-                >
-                  {liveAverage !== null ? `${liveAverage.toFixed(2)} / 10` : '—'}
-                </span>
-                <span className="font-semibold" style={{ color: liveVerdict.color }}>
-                  {verdictOverride.trim() || liveVerdict.label}
-                </span>
-              </div>
-              <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-2 text-[11px] font-bold text-[#434956] dark:text-[#BEBBB5]">
-                <input
-                  type="checkbox"
-                  checked={autoFetchImdb}
-                  onChange={(e) => setAutoFetchImdb(e.target.checked)}
-                  className="h-4 w-4 accent-[#F5C518]"
-                />
-                <span>جلب التقييمات تلقائياً (AniList · MAL · IMDb) عند الاختيار</span>
-              </label>
-            </div>
+            {/* Single-mode Layout Strip + Live Average */}
+            {studioMode === 'single' && (
+              <>
+                <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+                  {LAYOUT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setLayout(opt.id)}
+                      className={`min-h-[44px] shrink-0 rounded-xl border px-3 py-1.5 text-right transition-colors ${
+                        layout === opt.id
+                          ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
+                          : 'border-[#101318]/12 bg-white text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold whitespace-nowrap">{opt.label}</div>
+                      <div className="text-[10px] opacity-75 whitespace-nowrap">{opt.subtitle}</div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-[#101318]/10 bg-[#F6F7F9] px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs dark:border-white/10 dark:bg-[#181B22]">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <span className="font-bold text-[#101318] dark:text-white">المتوسط الموحّد الحالي:</span>
+                    <span
+                      className="font-mono-nums rounded-lg bg-[#101318] px-2.5 py-1 text-sm font-black dark:bg-black/60"
+                      style={{ color: liveVerdict.color }}
+                    >
+                      {liveAverage !== null ? `${liveAverage.toFixed(2)} / 10` : '—'}
+                    </span>
+                    <span className="font-semibold" style={{ color: liveVerdict.color }}>
+                      {verdictOverride.trim() || liveVerdict.label}
+                    </span>
+                  </div>
+                  <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-2 text-[11px] font-bold text-[#434956] dark:text-[#BEBBB5]">
+                    <input
+                      type="checkbox"
+                      checked={autoFetchImdb}
+                      onChange={(e) => setAutoFetchImdb(e.target.checked)}
+                      className="h-4 w-4 accent-[#F5C518]"
+                    />
+                    <span>جلب التقييمات تلقائياً (AniList · MAL · IMDb) عند الاختيار</span>
+                  </label>
+                </div>
+              </>
+            )}
           </>
-        )}
-      </div>
+        }
+      />
 
       {/* Main Responsive Split: Controls + Sticky Live Preview */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -2192,33 +2153,14 @@ export function AdminRatingsStudio({
             onRedo={styleHistory.redo}
             contentSlot={
               <div className="space-y-4">
-                {/* Per-Mode Contextual Smart Random Fill & Live Ratings Fetch */}
-                <div className="rounded-xl border border-[#D4AF37]/45 bg-gradient-to-l from-[#D4AF37]/12 via-[#E60066]/8 to-transparent p-3 dark:from-[#D4AF37]/15 dark:via-[#E60066]/10">
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-extrabold text-[#101318] dark:text-white flex items-center gap-1.5">
-                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
-                        <span>ملء عشوائي / جلب ذكي من المصادر</span>
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[#4B5563] dark:text-[#BEBBB5]">
-                        {smartFillRatingsMeta.subtitle}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleSmartFillRatings()}
-                      disabled={smartFillLoading}
-                      className="inline-flex min-h-[42px] sm:min-h-[38px] w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#101318] px-3 py-2 text-[11px] font-extrabold text-[#F2D27A] shadow-sm transition hover:bg-[#1E2430] disabled:opacity-60 dark:bg-[#D4AF37] dark:text-[#101318] dark:hover:bg-[#E7C658]"
-                    >
-                      {smartFillLoading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      )}
-                      <span>{smartFillLoading ? 'جارٍ الجلب...' : smartFillRatingsMeta.label}</span>
-                    </button>
-                  </div>
-                </div>
+                <StudioSmartFillBanner
+                  title="ملء عشوائي / جلب ذكي من المصادر"
+                  subtitle={smartFillRatingsMeta.subtitle}
+                  buttonLabel={smartFillRatingsMeta.label}
+                  loadingLabel="جارٍ الجلب..."
+                  loading={smartFillLoading}
+                  onAction={() => void handleSmartFillRatings()}
+                />
 
                 {/* === MODE: SEASON EPISODES CHART === */}
                 {studioMode === 'season_episodes_chart' && (
@@ -3523,21 +3465,25 @@ export function AdminRatingsStudio({
             focusMode ? 'xl:col-span-12' : 'xl:col-span-7 xl:sticky xl:top-20'
           } order-1 xl:order-2 min-w-0 max-w-full flex flex-col items-center justify-center rounded-2xl border border-[#101318]/10 bg-[#EBEEF3] p-2.5 sm:p-5 lg:p-7 dark:border-white/10 dark:bg-[#14171F]`}
         >
-          <div className="mb-3 flex flex-wrap w-full items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[#101318] dark:text-white flex items-center gap-2">
-              <ImageIcon className="h-4 w-4 text-[#E60066]" />
-              <span>
-                {multiAspectPreview
-                  ? 'معاينة المقاسات الثلاثة معاً (4:5 · 9:16 · 1:1)'
-                  : `معاينة (${SOCIAL_ASPECT_PRESETS[aspect].ratioLabel})`}
-              </span>
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
+          <StudioPreviewToolbar
+            titleLabel={
+              multiAspectPreview
+                ? 'معاينة المقاسات الثلاثة معاً (4:5 · 9:16 · 1:1)'
+                : `معاينة (${SOCIAL_ASPECT_PRESETS[aspect].ratioLabel})`
+            }
+            showSafeZones={showSafeZones}
+            onToggleSafeZones={() => setShowSafeZones((p) => !p)}
+            focusMode={focusMode}
+            onToggleFocusMode={() => setFocusMode((p) => !p)}
+            onRefresh={() => void handleGenerate()}
+            refreshing={rendering}
+            refreshLabel="تحديث"
+            extraButtonsSlot={
               <button
                 type="button"
                 onClick={() => setMultiAspectPreview((p) => !p)}
                 aria-pressed={multiAspectPreview}
-                className={`inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap ${
+                className={`inline-flex min-h-[40px] md:min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap ${
                   multiAspectPreview
                     ? 'border-[#D4AF37] bg-[#D4AF37]/18 text-[#8A6510] dark:text-[#F2D27A]'
                     : 'border-[#101318]/15 bg-white text-[#101318] hover:border-[#D4AF37] dark:border-white/15 dark:bg-[#181B22] dark:text-white'
@@ -3546,43 +3492,8 @@ export function AdminRatingsStudio({
                 <Columns3 className="h-3.5 w-3.5" />
                 <span>المقاسات الثلاثة معاً</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setShowSafeZones((p) => !p)}
-                aria-pressed={showSafeZones}
-                className={`inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap ${
-                  showSafeZones
-                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                    : 'border-[#101318]/15 bg-white text-[#101318] hover:border-emerald-500/50 dark:border-white/15 dark:bg-[#181B22] dark:text-white'
-                }`}
-              >
-                <Scan className="h-3.5 w-3.5" />
-                <span>حدود الأمان</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFocusMode((p) => !p)}
-                aria-pressed={focusMode}
-                className={`inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap ${
-                  focusMode
-                    ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
-                    : 'border-[#101318]/15 bg-white text-[#101318] hover:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white'
-                }`}
-              >
-                {focusMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                <span>{focusMode ? 'إظهار الأدوات' : 'تركيز'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleGenerate()}
-                disabled={rendering}
-                className="inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-3 py-1.5 text-[11px] font-bold text-[#101318] hover:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${rendering ? 'animate-spin' : ''}`} />
-                <span>تحديث</span>
-              </button>
-            </div>
-          </div>
+            }
+          />
 
           {/* Top-5 Carousel Slide Navigator */}
           {studioMode === 'top5_carousel' && (
@@ -3628,25 +3539,8 @@ export function AdminRatingsStudio({
             </div>
           )}
 
-          {/* Mobile quick aspect switcher */}
           {!multiAspectPreview && (
-            <div className="mb-3 grid w-full grid-cols-3 gap-1.5 md:hidden">
-              {(['portrait_4x5', 'story_9x16', 'square_1x1'] as SocialAspectPreset[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setAspect(p)}
-                  className={`min-h-[44px] rounded-xl border px-2 py-1.5 text-center transition-colors ${
-                    aspect === p
-                      ? 'border-[#E60066] bg-[#E60066] text-white'
-                      : 'border-[#101318]/15 bg-white text-[#434956] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
-                  }`}
-                >
-                  <span className="block text-[11px] font-bold whitespace-nowrap">{SOCIAL_ASPECT_PRESETS[p].shortLabel}</span>
-                  <span className="block font-mono-nums text-[10px] opacity-85">{SOCIAL_ASPECT_PRESETS[p].ratioLabel}</span>
-                </button>
-              ))}
-            </div>
+            <StudioMobileAspectBar aspect={aspect} onChange={setAspect} className="mb-3" />
           )}
 
           {/* Simultaneous 3-Aspect Side-by-Side Grid */}
@@ -3696,26 +3590,7 @@ export function AdminRatingsStudio({
                 alt="معاينة صورة تقييمات الأنمي"
                 className={`${focusMode ? 'studio-preview-img-focus' : 'studio-preview-img'} block h-auto max-w-full w-auto object-contain`}
               />
-              {showSafeZones && (
-                <div aria-hidden="true" className="pointer-events-none select-none absolute inset-0">
-                  {aspect === 'story_9x16' ? (
-                    <>
-                      <div className="absolute inset-x-0 top-0 h-[13.5%] border-b border-dashed border-rose-400/90 bg-rose-500/20 flex items-end justify-center pb-1.5">
-                        <span className="rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                          واجهة الحساب / العنوان (14%)
-                        </span>
-                      </div>
-                      <div className="absolute inset-x-0 bottom-0 h-[19%] border-t border-dashed border-rose-400/90 bg-rose-500/20 flex items-start justify-center pt-1.5">
-                        <span className="rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                          منطقة التفاعل والوصف (19%)
-                        </span>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="absolute inset-[5%] rounded-lg border-2 border-dashed border-emerald-400/80" />
-                  )}
-                </div>
-              )}
+              {showSafeZones && <StudioSafeZoneOverlay aspect={aspect} compact />}
             </div>
           ) : (
             <div className="flex h-[280px] sm:h-[440px] w-full max-w-[420px] items-center justify-center rounded-2xl border border-dashed border-[#101318]/20 text-xs text-[#646B7A] dark:border-white/20">
@@ -3723,58 +3598,28 @@ export function AdminRatingsStudio({
             </div>
           )}
 
-          {/* Mobile & Tablet Quick Save, Share, ZIP & Queue Dock (replaces bottom-bar overlap) */}
-          <div className="mt-3 w-full space-y-2 border-t border-[#101318]/10 pt-3 xl:hidden dark:border-white/10">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadCurrent}
-                disabled={!previewUrl || rendering}
-                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 py-2 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
-              >
-                <Download className="h-4 w-4 shrink-0" />
-                <span className="truncate">
-                  {studioMode === 'top5_carousel'
-                    ? `حفظ الشريحة (${top5SlideIdx + 1})`
-                    : 'حفظ التصميم (PNG)'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleShareNative()}
-                disabled={!previewUrl || sharing}
-                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 bg-white px-3 py-2 text-xs font-extrabold text-[#101318] transition-colors hover:border-[#E60066] disabled:opacity-60 dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
-              >
-                <Share2 className="h-4 w-4 shrink-0 text-[#E60066]" />
-                <span>{sharing ? 'جارٍ التجهيز...' : 'مشاركة مباشرة'}</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => void handleBatchExportAllAspects()}
-                disabled={batchExporting}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/55 bg-[#D4AF37]/12 px-3 py-2 text-xs font-bold text-[#9A721E] transition-colors hover:bg-[#D4AF37]/20 disabled:opacity-60 dark:text-[#F2D27A] whitespace-nowrap"
-              >
-                <FolderArchive className="h-4 w-4 shrink-0" />
-                <span className="truncate">
-                  {batchExporting
-                    ? 'جارٍ الضغط...'
-                    : studioMode === 'top5_carousel'
-                      ? `كل الشرائح (${totalTop5Slides}) ZIP`
-                      : 'كل المقاسات (ZIP)'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void quickEnqueueRef.current?.()}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/12 bg-white px-3 py-2 text-xs font-bold text-[#434956] transition-colors hover:border-[#D4AF37] dark:border-white/12 dark:bg-[#181B22] dark:text-[#F2D27A] whitespace-nowrap"
-              >
-                <Plus className="h-4 w-4 shrink-0 text-[#D4AF37]" />
-                <span>إضافة للطابور</span>
-              </button>
-            </div>
-          </div>
+          <StudioPreviewActionDock
+            primaryLabel={
+              studioMode === 'top5_carousel'
+                ? `حفظ الشريحة (${top5SlideIdx + 1})`
+                : 'حفظ التصميم (PNG)'
+            }
+            onPrimary={handleDownloadCurrent}
+            primaryDisabled={!previewUrl || rendering}
+            secondaryLabel={sharing ? 'جارٍ التجهيز...' : 'مشاركة مباشرة'}
+            onSecondary={() => void handleShareNative()}
+            secondaryDisabled={!previewUrl || sharing}
+            zipLabel={
+              batchExporting
+                ? 'جارٍ الضغط...'
+                : studioMode === 'top5_carousel'
+                  ? `كل الشرائح (${totalTop5Slides}) ZIP`
+                  : 'كل المقاسات (ZIP)'
+            }
+            onZip={() => void handleBatchExportAllAspects()}
+            zipDisabled={batchExporting}
+            onQueue={() => void quickEnqueueRef.current?.()}
+          />
         </div>
       </div>
     </div>

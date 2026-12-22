@@ -79,7 +79,7 @@ export function AdminActivityLogs({ token, onToast }: AdminActivityLogsProps) {
         <button
           type="button"
           onClick={loadLogs}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] px-3.5 py-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]"
+          className="inline-flex min-h-[42px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] px-3.5 py-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5] whitespace-nowrap"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           تحديث السجل
@@ -98,7 +98,7 @@ export function AdminActivityLogs({ token, onToast }: AdminActivityLogsProps) {
               setPage(0);
             }}
             placeholder="بحث في ملخص العملية أو اسم المسؤول..."
-            className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] pr-9 pl-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+            className="min-h-[42px] sm:min-h-[36px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] pr-9 pl-3 py-2 text-base sm:text-xs text-[#101318] dark:text-[#F5F5F5]"
           />
         </div>
 
@@ -108,7 +108,7 @@ export function AdminActivityLogs({ token, onToast }: AdminActivityLogsProps) {
             setActionType(e.target.value);
             setPage(0);
           }}
-          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+          className="min-h-[42px] sm:min-h-[36px] rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
         >
           {ACTION_TYPE_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -117,7 +117,7 @@ export function AdminActivityLogs({ token, onToast }: AdminActivityLogsProps) {
           ))}
         </select>
 
-        <span className="font-mono-nums text-xs text-[#4B5563] dark:text-[#BEBBB5]">
+        <span className="font-mono-nums text-xs text-[#4B5563] dark:text-[#BEBBB5] tabular-nums">
           {total} سجل
         </span>
       </div>
@@ -188,7 +188,7 @@ export function AdminActivityLogs({ token, onToast }: AdminActivityLogsProps) {
                 type="button"
                 disabled={page === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="inline-flex items-center gap-1 rounded border border-[#101318]/15 dark:border-white/15 px-2.5 py-1 disabled:opacity-40"
+                className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-[#101318]/15 dark:border-white/15 px-3 py-1.5 disabled:opacity-40 whitespace-nowrap"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
                 السابق
@@ -197,7 +197,7 @@ export function AdminActivityLogs({ token, onToast }: AdminActivityLogsProps) {
                 type="button"
                 disabled={page + 1 >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="inline-flex items-center gap-1 rounded border border-[#101318]/15 dark:border-white/15 px-2.5 py-1 disabled:opacity-40"
+                className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-[#101318]/15 dark:border-white/15 px-3 py-1.5 disabled:opacity-40 whitespace-nowrap"
               >
                 التالي
                 <ChevronLeft className="h-3.5 w-3.5" />

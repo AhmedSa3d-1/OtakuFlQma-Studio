@@ -117,7 +117,7 @@ export function AdminNotifications({
             key={t.id}
             type="button"
             onClick={() => setFilter(t.id)}
-            className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold ${
+            className={`min-h-[40px] sm:min-h-[34px] rounded-lg border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
               filter === t.id
                 ? 'border-[#E60066] bg-[#E60066]/10 text-[#C80058] dark:text-[#FF4D94]'
                 : 'border-[#101318]/12 bg-white text-[#4B5563] dark:border-white/10 dark:bg-[#181B22] dark:text-[#BEBBB5]'
@@ -172,7 +172,7 @@ export function AdminNotifications({
                         {n.title}
                       </p>
                       {n.state === 'unread' && (
-                        <span className="h-2 w-2 rounded-full bg-[#E60066]" />
+                        <span className="text-[10px] font-extrabold text-[#E60066]">جديد</span>
                       )}
                     </div>
                     <p className="text-xs text-[#4B5563] dark:text-[#BEBBB5]">{n.message}</p>
@@ -184,7 +184,7 @@ export function AdminNotifications({
                     <button
                       type="button"
                       onClick={() => onNavigateTarget('anime', n.seasonKey, n.animeId)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#101318]/15 dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5] hover:border-[#E60066]"
+                      className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-[#101318]/15 dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5] hover:border-[#E60066] whitespace-nowrap"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       معالجة الأنمي
@@ -193,7 +193,7 @@ export function AdminNotifications({
                     <button
                       type="button"
                       onClick={() => onNavigateTarget('review')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#101318]/15 dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]"
+                      className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-[#101318]/15 dark:border-white/15 px-3 py-1.5 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5] whitespace-nowrap"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       فتح الفحص
@@ -205,7 +205,8 @@ export function AdminNotifications({
                       type="button"
                       onClick={() => handleStateUpdate([n.key], 'read')}
                       title="تعليم كمقروء"
-                      className="rounded-lg border border-[#101318]/15 dark:border-white/15 p-1.5 text-emerald-600 hover:bg-emerald-500/10"
+                      aria-label="تعليم كمقروء"
+                      className="inline-flex min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center rounded-lg border border-[#101318]/15 dark:border-white/15 p-1.5 text-emerald-600 hover:bg-emerald-500/10"
                     >
                       <CheckCircle2 className="h-4 w-4" />
                     </button>
@@ -215,7 +216,8 @@ export function AdminNotifications({
                       type="button"
                       onClick={() => handleStateUpdate([n.key], 'archived')}
                       title="أرشفة"
-                      className="rounded-lg border border-[#101318]/15 dark:border-white/15 p-1.5 text-[#4B5563] dark:text-[#BEBBB5] hover:text-[#101318] dark:hover:text-white"
+                      aria-label="أرشفة"
+                      className="inline-flex min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center rounded-lg border border-[#101318]/15 dark:border-white/15 p-1.5 text-[#4B5563] dark:text-[#BEBBB5] hover:text-[#101318] dark:hover:text-white"
                     >
                       <Archive className="h-4 w-4" />
                     </button>

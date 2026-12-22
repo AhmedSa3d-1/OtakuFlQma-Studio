@@ -32,7 +32,7 @@
       name="twitter:image"
       content="https://otakuflqma.app/assets/aistudio/file_000000009c288246bfcd7daae0e8cb8e_372f86d9.png"
     />
-    <meta name="theme-color" content="#101318" />
+    <meta name="theme-color" content="#101116" />
     <link rel="canonical" href="https://otakuflqma.app/" />
     <link
       rel="icon"
@@ -50,11 +50,22 @@
         try {
           var saved = localStorage.getItem('otakuflqma_theme_v1');
           var theme = saved === 'light' ? 'light' : 'dark';
+          var colorSaved = localStorage.getItem('otakuflqma_color_theme_v1');
+          var colorBgMap = {
+            crimson_royal: '#101116',
+            neon_cyber: '#0B0D14',
+            blood_moon: '#0D0D0F',
+            silver_crown: '#111318'
+          };
+          var colorTheme = colorBgMap[colorSaved] ? colorSaved : 'crimson_royal';
           var root = document.documentElement;
           root.classList.toggle('dark', theme === 'dark');
+          root.dataset.colorTheme = colorTheme;
           root.style.colorScheme = theme;
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', theme === 'dark' ? '#101318' : '#F6F7F9');
+          if (meta) {
+            meta.setAttribute('content', theme === 'dark' ? colorBgMap[colorTheme] : '#F6F4F0');
+          }
         } catch (e) {}
       })();
     </script>

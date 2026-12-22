@@ -7,7 +7,18 @@ import type { AdminSettings, SiteConfigSettings, SiteContentData } from './types
 import { fetchBootstrap } from './utils/api';
 import { OFFICIAL_LOGO_URL } from './utils/canvasHelpers';
 import { formatSeasonOption, parseSeasonKey, type SeasonOption } from './utils/season';
-import { loadThemePreference, saveThemePreference, type ThemeMode } from './utils/storage';
+import {
+  applySiteColorThemeToDocument,
+  SITE_COLOR_THEME_EVENT,
+  type SiteColorThemeId,
+} from './utils/siteThemes';
+import {
+  loadColorThemePreference,
+  loadThemePreference,
+  saveColorThemePreference,
+  saveThemePreference,
+  type ThemeMode,
+} from './utils/storage';
 import { sanitizeMediaUrl } from './utils/urlSanitize';
 
 function lazyWithRetry<T extends ComponentType<any>>(
@@ -76,15 +87,23 @@ export default function App() {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemePreference());
+  const [colorTheme, setColorTheme] = useState<SiteColorThemeId>(() => loadColorThemePreference());
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark');
-    root.style.colorScheme = theme;
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    metaTheme?.setAttribute('content', theme === 'dark' ? '#101318' : '#F5F6F8');
+    applySiteColorThemeToDocument(colorTheme, theme);
     saveThemePreference(theme);
-  }, [theme]);
+    saveColorThemePreference(colorTheme);
+  }, [theme, colorTheme]);
+
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ colorTheme?: SiteColorThemeId; mode?: ThemeMode }>).detail;
+      if (detail?.colorTheme) setColorTheme(detail.colorTheme);
+      if (detail?.mode) setTheme(detail.mode);
+    };
+    window.addEventListener(SITE_COLOR_THEME_EVENT, handler);
+    return () => window.removeEventListener(SITE_COLOR_THEME_EVENT, handler);
+  }, []);
 
   useEffect(() => {
     document.title = siteConfig?.seoTitle
@@ -103,6 +122,18 @@ export default function App() {
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
+
+  const handleChangeColorTheme = useCallback(
+    (nextColorTheme: SiteColorThemeId, opts?: { switchToDark?: boolean }) => {
+      setColorTheme(nextColorTheme);
+      saveColorThemePreference(nextColorTheme);
+      if (opts?.switchToDark !== false) {
+        setTheme('dark');
+        saveThemePreference('dark');
+      }
+    },
+    []
+  );
 
   const currentSeasonOption = useMemo(() => {
     const found = seasons.find((s) => s.key === settings.activeSeason);
@@ -264,6 +295,10 @@ export default function App() {
               onTokenChange={setAdminToken}
               onSettingsUpdated={handleSettingsUpdated}
               onOverridesChanged={handleOverridesChanged}
+              colorTheme={colorTheme}
+              themeMode={theme}
+              onSelectColorTheme={handleChangeColorTheme}
+              onToggleThemeMode={handleToggleTheme}
             />
           </Suspense>
         </main>

@@ -165,7 +165,7 @@ export function AdminOverview({ token, onNavigateSection }: AdminOverviewProps) 
               key={tf.id}
               type="button"
               onClick={() => setTimeframe(tf.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[40px] sm:min-h-[34px] rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 timeframe === tf.id
                   ? 'bg-[#E60066] text-white'
                   : 'text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-[#F5F5F5]'
@@ -236,7 +236,7 @@ export function AdminOverview({ token, onNavigateSection }: AdminOverviewProps) 
                   </div>
                   <SvgProgressBar
                     pct={Math.max(4, Math.round((row.animeCount / maxSeasonVal) * 100))}
-                    fill="#E60066"
+                    fill="var(--theme-primary)"
                   />
                 </div>
               ))}
@@ -307,7 +307,7 @@ export function AdminOverview({ token, onNavigateSection }: AdminOverviewProps) 
                 </div>
                 <SvgProgressBar
                   pct={Math.max(4, Math.round((cat.count / maxCategory) * 100))}
-                  fill="#E60066"
+                  fill="var(--theme-primary)"
                 />
               </div>
             ))}
@@ -332,7 +332,7 @@ export function AdminOverview({ token, onNavigateSection }: AdminOverviewProps) 
                 </div>
                 <SvgProgressBar
                   pct={Math.max(4, Math.round((st.count / maxStatus) * 100))}
-                  fill="#D4AF65"
+                  fill="var(--theme-secondary)"
                 />
               </div>
             ))}

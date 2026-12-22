@@ -7,7 +7,6 @@ import {
   ClipboardCheck,
   Cloud,
   Database,
-  FileEdit,
   Film,
   Home,
   Image as ImageIcon,
@@ -16,6 +15,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  Palette,
   PanelRightClose,
   PanelRightOpen,
   Puzzle,
@@ -56,11 +56,22 @@ import {
   verifyLocalStudioPasscode,
 } from '../utils/localStudioPasscode';
 import { sortSeasonOptions, type SeasonOption } from '../utils/season';
+import {
+  DEFAULT_SITE_COLOR_THEME,
+  SITE_COLOR_THEME_EVENT,
+  type SiteColorThemeId,
+} from '../utils/siteThemes';
+import {
+  loadColorThemePreference,
+  loadThemePreference,
+  saveColorThemePreference,
+  saveThemePreference,
+  type ThemeMode,
+} from '../utils/storage';
 import { AdminActivityLogs } from './admin/AdminActivityLogs';
 import { AdminAiHomeStudio } from './admin/AdminAiHomeStudio';
 import { AdminAnimeManager } from './admin/AdminAnimeManager';
 import { AdminAnimePostStudio } from './admin/AdminAnimePostStudio';
-import { AdminContentManager } from './admin/AdminContentManager';
 import { AdminDataBackup } from './admin/AdminDataBackup';
 import { AdminNotifications } from './admin/AdminNotifications';
 import { AdminOverview } from './admin/AdminOverview';
@@ -68,8 +79,9 @@ import { AdminPuzzleGameStudio } from './admin/AdminPuzzleGameStudio';
 import { AdminRatingsStudio } from './admin/AdminRatingsStudio';
 import { AdminReviewQuality } from './admin/AdminReviewQuality';
 import { AdminSeasonsManager } from './admin/AdminSeasonsManager';
-import { AdminSettingsPanel } from './admin/AdminSettingsPanel';
+import { AdminSettingsPanel, type SettingsSubTab } from './admin/AdminSettingsPanel';
 import { AdminUsersRoles } from './admin/AdminUsersRoles';
+import { AdminSubTabBar } from './admin/StudioSharedUI';
 import { ROLE_LABELS_AR, type AdminSectionId } from './admin/adminTypes';
 
 interface AdminDashboardViewProps {
@@ -81,28 +93,27 @@ interface AdminDashboardViewProps {
   previewMode?: boolean;
   onTogglePreviewMode?: () => void;
   onOverridesChanged: () => void;
+  colorTheme?: SiteColorThemeId;
+  themeMode?: ThemeMode;
+  onSelectColorTheme?: (themeId: SiteColorThemeId, opts?: { switchToDark?: boolean }) => void;
+  onToggleThemeMode?: () => void;
 }
 
 const NAV_ITEMS: Array<{
   id: AdminSectionId;
   label: string;
   icon: typeof LayoutDashboard;
-  group: 'studio' | 'core' | 'cms' | 'system';
+  group: 'studio' | 'management';
 }> = [
   { id: 'ai_home', label: 'الرئيسية (AI اليومي)', icon: Home, group: 'studio' },
   { id: 'post_studio', label: 'صانع بوستات الأنمي', icon: ImageIcon, group: 'studio' },
   { id: 'puzzle_studio', label: 'صانع الألغاز والألعاب', icon: Puzzle, group: 'studio' },
   { id: 'ratings_studio', label: 'صانع صور التقييمات', icon: Star, group: 'studio' },
-  { id: 'overview', label: 'النظرة العامة', icon: LayoutDashboard, group: 'core' },
-  { id: 'anime', label: 'إدارة الأنميات', icon: Film, group: 'core' },
-  { id: 'seasons', label: 'المواسم والجدول', icon: CalendarRange, group: 'core' },
-  { id: 'content', label: 'هوية وقنوات الاستوديو', icon: FileEdit, group: 'cms' },
-  { id: 'review', label: 'المراجعة والجودة', icon: ClipboardCheck, group: 'cms' },
-  { id: 'notifications', label: 'الإشعارات', icon: Bell, group: 'cms' },
-  { id: 'users', label: 'الفريق والصلاحيات', icon: Shield, group: 'system' },
-  { id: 'logs', label: 'سجل النشاطات', icon: Activity, group: 'system' },
-  { id: 'backup', label: 'البيانات والنسخ', icon: Database, group: 'system' },
-  { id: 'settings', label: 'الإعدادات العامة', icon: SettingsIcon, group: 'system' },
+  { id: 'anime', label: 'الأنميات والمراجعة', icon: Film, group: 'management' },
+  { id: 'seasons', label: 'المواسم والجدول', icon: CalendarRange, group: 'management' },
+  { id: 'overview', label: 'المتابعة والسجلات', icon: LayoutDashboard, group: 'management' },
+  { id: 'backup', label: 'البيانات والفريق', icon: Database, group: 'management' },
+  { id: 'settings', label: 'المظهر والهوية والنظام', icon: SettingsIcon, group: 'management' },
 ];
 
 export function AdminDashboardView({
@@ -114,6 +125,10 @@ export function AdminDashboardView({
   previewMode,
   onTogglePreviewMode,
   onOverridesChanged,
+  colorTheme: propColorTheme,
+  themeMode: propThemeMode,
+  onSelectColorTheme: propOnSelectColorTheme,
+  onToggleThemeMode: propOnToggleThemeMode,
 }: AdminDashboardViewProps) {
   const {
     user: firebaseUser,
@@ -177,8 +192,44 @@ export function AdminDashboardView({
     return null;
   }, [sessionUser, firebaseIsAdmin, firebaseUser, firebaseAdminRole, localStudioUnlocked]);
 
+  // Theme delegation with standalone fallback
+  const resolvedColorTheme = propColorTheme ?? loadColorThemePreference() ?? DEFAULT_SITE_COLOR_THEME;
+  const resolvedThemeMode = propThemeMode ?? loadThemePreference();
+  const handleSelectColorTheme = useCallback(
+    (themeId: SiteColorThemeId, opts?: { switchToDark?: boolean }) => {
+      if (propOnSelectColorTheme) {
+        propOnSelectColorTheme(themeId, opts);
+      } else {
+        saveColorThemePreference(themeId);
+        const mode: ThemeMode = opts?.switchToDark !== false ? 'dark' : resolvedThemeMode;
+        if (opts?.switchToDark !== false) saveThemePreference('dark');
+        window.dispatchEvent(
+          new CustomEvent(SITE_COLOR_THEME_EVENT, { detail: { colorTheme: themeId, mode } })
+        );
+      }
+    },
+    [propOnSelectColorTheme, resolvedThemeMode]
+  );
+  const handleToggleThemeMode = useCallback(() => {
+    if (propOnToggleThemeMode) {
+      propOnToggleThemeMode();
+    } else {
+      const next: ThemeMode = resolvedThemeMode === 'dark' ? 'light' : 'dark';
+      saveThemePreference(next);
+      window.dispatchEvent(
+        new CustomEvent(SITE_COLOR_THEME_EVENT, { detail: { mode: next } })
+      );
+    }
+  }, [propOnToggleThemeMode, resolvedThemeMode]);
+
   // Shell State — land directly in AI Daily Home Studio
   const [activeSection, setActiveSection] = useState<AdminSectionId>('ai_home');
+  const [overviewSubTab, setOverviewSubTab] = useState<'analytics' | 'notifications' | 'logs'>(
+    'analytics'
+  );
+  const [animeSubTab, setAnimeSubTab] = useState<'catalog' | 'review'>('catalog');
+  const [systemDataSubTab, setSystemDataSubTab] = useState<'backup' | 'users'>('backup');
+  const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('appearance');
   const [pendingPostDraft, setPendingPostDraft] = useState<{
     nonce: number;
     configJson: string;
@@ -480,6 +531,7 @@ export function AdminDashboardView({
   const jumpToAnimeEditor = useCallback((seasonKey: string, animeId?: number) => {
     setAnimeFocusSeason(seasonKey);
     setAnimeFocusId(animeId ?? null);
+    setAnimeSubTab('catalog');
     setActiveSection('anime');
     setSearchOpen(false);
     setMobileDrawerOpen(false);
@@ -492,18 +544,48 @@ export function AdminDashboardView({
         section !== 'ai_home' &&
         section !== 'post_studio' &&
         section !== 'puzzle_studio' &&
-        section !== 'ratings_studio'
+        section !== 'ratings_studio' &&
+        section !== 'settings'
       ) {
         showToast('error', 'هذا القسم يتطلب تسجيل الدخول عبر Google للوصول لقاعدة البيانات.');
         return;
       }
-      if (section === 'anime' && seasonKey) {
+
+      // Route consolidated sections seamlessly while preserving all deep links
+      let targetSection: AdminSectionId = section;
+      if (section === 'notifications') {
+        targetSection = 'overview';
+        setOverviewSubTab('notifications');
+      } else if (section === 'logs') {
+        targetSection = 'overview';
+        setOverviewSubTab('logs');
+      } else if (section === 'overview') {
+        setOverviewSubTab('analytics');
+      } else if (section === 'review') {
+        targetSection = 'anime';
+        setAnimeSubTab('review');
+      } else if (section === 'anime') {
+        setAnimeSubTab('catalog');
+      } else if (section === 'content') {
+        targetSection = 'settings';
+        setSettingsSubTab('identity');
+      } else if (section === 'settings') {
+        setSettingsSubTab('appearance');
+      } else if (section === 'users') {
+        targetSection = 'backup';
+        setSystemDataSubTab('users');
+      } else if (section === 'backup') {
+        setSystemDataSubTab('backup');
+      }
+
+      if (targetSection === 'anime' && seasonKey) {
         setAnimeFocusSeason(seasonKey);
         setAnimeFocusId(animeId ?? null);
-      } else if (section !== 'anime') {
+      } else if (targetSection !== 'anime') {
         setAnimeFocusId(null);
       }
-      setActiveSection(section);
+
+      setActiveSection(targetSection);
       setSearchOpen(false);
       setMobileSearchOpen(false);
       setMobileDrawerOpen(false);
@@ -783,12 +865,13 @@ export function AdminDashboardView({
   }
 
   const visibleGroups = isLocalStudioOnly
-    ? ([{ key: 'studio', title: 'استوديو التصميم والمحتوى' }] as const)
+    ? ([
+        { key: 'studio', title: 'استوديو التصميم والمحتوى' },
+        { key: 'management', title: 'المظهر والإعدادات' },
+      ] as const)
     : ([
         { key: 'studio', title: 'استوديو التصميم والمحتوى' },
-        { key: 'core', title: 'الإدارة الأساسية' },
-        { key: 'cms', title: 'المحتوى والجودة' },
-        { key: 'system', title: 'النظام والأمان' },
+        { key: 'management', title: 'إدارة المنصة والنظام' },
       ] as const);
 
   const renderSidebarLinks = (isMobile = false) => (
@@ -800,7 +883,11 @@ export function AdminDashboardView({
               {grp.title}
             </p>
           )}
-          {NAV_ITEMS.filter((item) => item.group === grp.key).map((item) => {
+          {NAV_ITEMS.filter(
+            (item) =>
+              item.group === grp.key &&
+              (!isLocalStudioOnly || item.group === 'studio' || item.id === 'settings')
+          ).map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
             return (
@@ -823,7 +910,7 @@ export function AdminDashboardView({
                     <span className="truncate">{item.label}</span>
                   )}
                 </span>
-                {item.id === 'notifications' && unreadNotifications > 0 && (
+                {item.id === 'overview' && unreadNotifications > 0 && (
                   <span
                     className={`font-mono-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                       active
@@ -1080,7 +1167,7 @@ export function AdminDashboardView({
                         ? 'وضع الاستوديو المحلي: القوالب والطابور تُحفظ محليًا في هذا المتصفح'
                         : 'التعديلات تُحفظ محليًا في قاعدة SQLite على السيرفر'
                   }
-                  className={`inline-flex h-10 sm:h-auto items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 sm:py-1.5 text-[11px] font-bold whitespace-nowrap ${
+                  className={`hidden sm:inline-flex h-10 sm:h-auto items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 sm:py-1.5 text-[11px] font-bold whitespace-nowrap ${
                     isCloudStorage
                       ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                       : isLocalStudioOnly
@@ -1093,7 +1180,7 @@ export function AdminDashboardView({
                   ) : (
                     <Database className="h-3.5 w-3.5 shrink-0" />
                   )}
-                  <span className="hidden sm:inline">
+                  <span>
                     {isCloudStorage
                       ? 'سحابي Firestore'
                       : isLocalStudioOnly
@@ -1129,6 +1216,20 @@ export function AdminDashboardView({
                     <span className="hidden sm:inline">ربط Google للسحابة</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => navigateSection('settings')}
+                  title="ثيمات وألوان الموقع والإعدادات"
+                  aria-label="ثيمات وألوان الموقع"
+                  className={`flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg border transition-colors ${
+                    activeSection === 'settings'
+                      ? 'border-[#E60066] bg-[#E60066]/12 text-[#E60066]'
+                      : 'border-[#101318]/15 dark:border-white/15 text-[#4B5563] dark:text-[#BEBBB5] hover:border-[#E60066] hover:text-[#101318] dark:hover:text-[#F5F5F5]'
+                  }`}
+                >
+                  <Palette className="h-4 w-4" />
+                </button>
 
                 {!isLocalStudioOnly && (
                   <button
@@ -1373,19 +1474,76 @@ export function AdminDashboardView({
             )}
 
             {activeSection === 'overview' && (
-              <AdminOverview token={effectiveToken} onNavigateSection={handleNavigateOverviewSection} />
+              <div className="space-y-5">
+                <AdminSubTabBar
+                  ariaLabel="أقسام المتابعة والسجلات"
+                  activeTab={overviewSubTab}
+                  onChange={setOverviewSubTab}
+                  tabs={[
+                    { id: 'analytics', label: 'النظرة العامة والإحصائيات', Icon: LayoutDashboard },
+                    {
+                      id: 'notifications',
+                      label: 'التنبيهات والإشعارات',
+                      Icon: Bell,
+                      badge: unreadNotifications,
+                    },
+                    { id: 'logs', label: 'سجل النشاطات', Icon: Activity },
+                  ]}
+                />
+                {overviewSubTab === 'analytics' && (
+                  <AdminOverview
+                    token={effectiveToken}
+                    onNavigateSection={handleNavigateOverviewSection}
+                  />
+                )}
+                {overviewSubTab === 'notifications' && (
+                  <AdminNotifications
+                    token={effectiveToken}
+                    onUnreadCountChange={setUnreadNotifications}
+                    onNavigateTarget={navigateSection}
+                    onToast={showToast}
+                  />
+                )}
+                {overviewSubTab === 'logs' && (
+                  <AdminActivityLogs token={effectiveToken} onToast={showToast} />
+                )}
+              </div>
             )}
 
             {activeSection === 'anime' && (
-              <AdminAnimeManager
-                token={effectiveToken}
-                role={effectiveUser.role}
-                seasons={adminSeasonOptions}
-                initialSeasonKey={animeFocusSeason}
-                initialFocusAnimeId={animeFocusId}
-                onDataChanged={handleAdminDataChanged}
-                onNotify={handleAnimeNotify}
-              />
+              <div className="space-y-5">
+                <AdminSubTabBar
+                  ariaLabel="أقسام إدارة الأنميات والمراجعة"
+                  activeTab={animeSubTab}
+                  onChange={setAnimeSubTab}
+                  tabs={[
+                    { id: 'catalog', label: 'كتالوج الأنمي', Icon: Film },
+                    { id: 'review', label: 'المراجعة والجودة وفحص الجدول', Icon: ClipboardCheck },
+                  ]}
+                />
+                {animeSubTab === 'catalog' && (
+                  <AdminAnimeManager
+                    token={effectiveToken}
+                    role={effectiveUser.role}
+                    seasons={adminSeasonOptions}
+                    initialSeasonKey={animeFocusSeason}
+                    initialFocusAnimeId={animeFocusId}
+                    onDataChanged={handleAdminDataChanged}
+                    onNotify={handleAnimeNotify}
+                  />
+                )}
+                {animeSubTab === 'review' && (
+                  <AdminReviewQuality
+                    token={effectiveToken}
+                    role={effectiveUser.role}
+                    seasons={adminSeasonOptions}
+                    activeSeasonKey={settings.activeSeason}
+                    onJumpToAnime={jumpToAnimeEditor}
+                    onDataUpdated={handleAdminDataChanged}
+                    onToast={showToast}
+                  />
+                )}
+              </div>
             )}
 
             {activeSection === 'seasons' && (
@@ -1400,59 +1558,37 @@ export function AdminDashboardView({
               />
             )}
 
-            {activeSection === 'content' && (
-              <AdminContentManager
-                token={effectiveToken}
-                role={effectiveUser.role}
-                onContentSaved={handleAdminDataChanged}
-                onToast={showToast}
-              />
-            )}
-
-            {activeSection === 'review' && (
-              <AdminReviewQuality
-                token={effectiveToken}
-                role={effectiveUser.role}
-                seasons={adminSeasonOptions}
-                activeSeasonKey={settings.activeSeason}
-                onJumpToAnime={jumpToAnimeEditor}
-                onDataUpdated={handleAdminDataChanged}
-                onToast={showToast}
-              />
-            )}
-
-            {activeSection === 'notifications' && (
-              <AdminNotifications
-                token={effectiveToken}
-                onUnreadCountChange={setUnreadNotifications}
-                onNavigateTarget={navigateSection}
-                onToast={showToast}
-              />
-            )}
-
-            {activeSection === 'users' && (
-              <AdminUsersRoles
-                token={effectiveToken}
-                role={effectiveUser.role}
-                currentUsername={effectiveUser.username}
-                onToast={showToast}
-              />
-            )}
-
-            {activeSection === 'logs' && (
-              <AdminActivityLogs token={effectiveToken} onToast={showToast} />
-            )}
-
             {activeSection === 'backup' && (
-              <AdminDataBackup
-                token={effectiveToken}
-                role={effectiveUser.role}
-                seasons={adminSeasonOptions}
-                activeSeasonKey={settings.activeSeason}
-                isCloudConnected={firebaseIsAdmin}
-                onDataRestored={handleAdminDataChanged}
-                onToast={showToast}
-              />
+              <div className="space-y-5">
+                <AdminSubTabBar
+                  ariaLabel="أقسام البيانات والفريق"
+                  activeTab={systemDataSubTab}
+                  onChange={setSystemDataSubTab}
+                  tabs={[
+                    { id: 'backup', label: 'الاستيراد والنسخ الاحتياطي', Icon: Database },
+                    { id: 'users', label: 'الفريق والصلاحيات', Icon: Shield },
+                  ]}
+                />
+                {systemDataSubTab === 'backup' && (
+                  <AdminDataBackup
+                    token={effectiveToken}
+                    role={effectiveUser.role}
+                    seasons={adminSeasonOptions}
+                    activeSeasonKey={settings.activeSeason}
+                    isCloudConnected={firebaseIsAdmin}
+                    onDataRestored={handleAdminDataChanged}
+                    onToast={showToast}
+                  />
+                )}
+                {systemDataSubTab === 'users' && (
+                  <AdminUsersRoles
+                    token={effectiveToken}
+                    role={effectiveUser.role}
+                    currentUsername={effectiveUser.username}
+                    onToast={showToast}
+                  />
+                )}
+              </div>
             )}
 
             {activeSection === 'settings' && (
@@ -1460,7 +1596,15 @@ export function AdminDashboardView({
                 token={effectiveToken}
                 role={effectiveUser.role}
                 seasons={adminSeasonOptions}
+                isLocalStudioOnly={isLocalStudioOnly}
+                colorTheme={resolvedColorTheme}
+                themeMode={resolvedThemeMode}
+                activeSubTab={settingsSubTab}
+                onSubTabChange={setSettingsSubTab}
+                onSelectColorTheme={handleSelectColorTheme}
+                onToggleThemeMode={handleToggleThemeMode}
                 onSettingsSaved={handleSettingsSaved}
+                onContentSaved={handleAdminDataChanged}
                 onToast={showToast}
               />
             )}

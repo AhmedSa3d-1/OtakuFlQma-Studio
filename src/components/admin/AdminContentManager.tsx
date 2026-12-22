@@ -107,19 +107,19 @@ export function AdminContentManager({
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="font-display text-xl font-bold text-[#101318] dark:text-[#F5F5F5]">
-            إدارة هوية واستوديو المحتوى
-          </h2>
+          <h3 className="font-display text-base sm:text-lg font-bold text-[#101318] dark:text-[#F5F5F5]">
+            هوية الاستوديو وقنوات النشر
+          </h3>
           <p className="text-xs text-[#4B5563] dark:text-[#BEBBB5]">
             تخصيص اسم الاستوديو والشعار وحقوق النشر وقنوات التواصل المدمجة في تصاميم البوستات والألعاب.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowPreview(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-4 py-2 text-xs font-semibold text-[#101318] transition-colors hover:bg-black/5 dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5] dark:hover:bg-white/5"
+            className="inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-4 py-2 text-xs font-semibold text-[#101318] transition-colors hover:bg-black/5 dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5] dark:hover:bg-white/5 whitespace-nowrap"
           >
             <Eye className="h-4 w-4 text-[#E60066]" />
             معاينة الهوية
@@ -129,7 +129,7 @@ export function AdminContentManager({
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E60066] px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#FF1A75] disabled:opacity-60"
+              className="inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg bg-[#E60066] px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
             >
               <Save className="h-4 w-4" />
               {saving ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}
@@ -139,7 +139,7 @@ export function AdminContentManager({
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="no-scrollbar flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -148,7 +148,7 @@ export function AdminContentManager({
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[42px] sm:min-h-[36px] shrink-0 items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active
                   ? 'border-[#E60066] bg-[#E60066]/10 text-[#C80058] dark:text-[#FF4D94]'
                   : 'border-[#101318]/12 bg-white text-[#4B5563] hover:bg-black/5 dark:border-white/10 dark:bg-[#181B22] dark:text-[#BEBBB5] dark:hover:bg-white/5'
@@ -187,7 +187,7 @@ export function AdminContentManager({
                   value={content.footerBrandTitle || ''}
                   onChange={(e) => updateField('footerBrandTitle', e.target.value)}
                   placeholder="OtakuFlQma Studio"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3.5 py-2.5 text-sm text-[#101318] transition-colors focus:border-[#E60066] focus:outline-none dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[44px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3.5 py-2.5 text-base sm:text-sm text-[#101318] transition-colors focus:border-[#E60066] focus:outline-none dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5]"
                 />
                 <span className="mt-1 block text-[11px] text-[#4B5563]/70 dark:text-[#BEBBB5]/70">
                   يظهر في رأس البطاقات ومحرر الصور والعلامة المائية.
@@ -204,7 +204,7 @@ export function AdminContentManager({
                   value={content.footerTagline || ''}
                   onChange={(e) => updateField('footerTagline', e.target.value)}
                   placeholder="صانع منشورات وألعاب الأنمي الاحترافية"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3.5 py-2.5 text-sm text-[#101318] transition-colors focus:border-[#E60066] focus:outline-none dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[44px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3.5 py-2.5 text-base sm:text-sm text-[#101318] transition-colors focus:border-[#E60066] focus:outline-none dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5]"
                 />
                 <span className="mt-1 block text-[11px] text-[#4B5563]/70 dark:text-[#BEBBB5]/70">
                   شعار المنصة المستخدم في التذييل وشاشات التصدير.
@@ -221,7 +221,7 @@ export function AdminContentManager({
                   value={content.footerCopyright || ''}
                   onChange={(e) => updateField('footerCopyright', e.target.value)}
                   placeholder="جميع الحقوق محفوظة © OtakuFlQma Studio"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3.5 py-2.5 text-sm text-[#101318] transition-colors focus:border-[#E60066] focus:outline-none dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[44px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3.5 py-2.5 text-base sm:text-sm text-[#101318] transition-colors focus:border-[#E60066] focus:outline-none dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5]"
                 />
                 <span className="mt-1 block text-[11px] text-[#4B5563]/70 dark:text-[#BEBBB5]/70">
                   نص الحقوق الرسمي المرافق لكل تصدير ومطبوع رقمي.
@@ -278,7 +278,7 @@ export function AdminContentManager({
                       { platform: 'X', label: 'X (تويتر)', url: 'https://x.com/OtakuFlQma' },
                     ])
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#101318] transition-colors hover:bg-black/5 dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5] dark:hover:bg-white/5"
+                  className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#101318] transition-colors hover:bg-black/5 dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5] dark:hover:bg-white/5 whitespace-nowrap"
                 >
                   <Plus className="h-4 w-4 text-[#E60066]" />
                   إضافة حساب مخصص
@@ -295,7 +295,7 @@ export function AdminContentManager({
                     key={preset.platform}
                     type="button"
                     onClick={() => addPresetSocial(preset)}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#101318]/10 bg-[#F6F7F9] px-2.5 py-1 text-[11px] font-medium text-[#101318] transition-colors hover:border-[#E60066] hover:bg-[#E60066]/10 dark:border-white/10 dark:bg-[#101318] dark:text-[#F5F5F5]"
+                    className="inline-flex min-h-[38px] sm:min-h-[30px] items-center gap-1 rounded-md border border-[#101318]/10 bg-[#F6F7F9] px-2.5 py-1 text-[11px] font-medium text-[#101318] transition-colors hover:border-[#E60066] hover:bg-[#E60066]/10 dark:border-white/10 dark:bg-[#101318] dark:text-[#F5F5F5] whitespace-nowrap"
                   >
                     <Plus className="h-3 w-3 text-[#E60066]" />
                     {preset.label}
@@ -317,7 +317,7 @@ export function AdminContentManager({
                     className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-3 dark:border-white/10 dark:bg-[#101318]"
                   >
                     <div className="flex items-center gap-2">
-                      <AtSign className="h-4 w-4 text-[#E60066]" />
+                      <AtSign className="h-4 w-4 shrink-0 text-[#E60066]" />
                       <input
                         type="text"
                         disabled={!canEdit}
@@ -328,7 +328,7 @@ export function AdminContentManager({
                           updateField('socialLinks', next);
                         }}
                         placeholder="المنصة (مثل X)"
-                        className="w-28 rounded-lg border border-[#101318]/15 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5]"
+                        className="min-h-[42px] sm:min-h-[34px] w-full sm:w-28 rounded-lg border border-[#101318]/15 bg-white px-2.5 py-1.5 text-base sm:text-xs font-semibold text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5]"
                       />
                     </div>
 
@@ -342,7 +342,7 @@ export function AdminContentManager({
                         updateField('socialLinks', next);
                       }}
                       placeholder="اسم المعرف أو الحساب"
-                      className="w-full sm:w-44 rounded-lg border border-[#101318]/15 bg-white px-2.5 py-1.5 text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5]"
+                      className="min-h-[42px] sm:min-h-[34px] w-full sm:w-44 rounded-lg border border-[#101318]/15 bg-white px-2.5 py-1.5 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5]"
                     />
 
                     <input
@@ -356,7 +356,7 @@ export function AdminContentManager({
                         updateField('socialLinks', next);
                       }}
                       placeholder="https://..."
-                      className="flex-1 rounded-lg border border-[#101318]/15 bg-white px-2.5 py-1.5 text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5]"
+                      className="min-h-[42px] sm:min-h-[34px] flex-1 rounded-lg border border-[#101318]/15 bg-white px-2.5 py-1.5 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5]"
                     />
 
                     {canEdit && (
@@ -369,7 +369,7 @@ export function AdminContentManager({
                           )
                         }
                         aria-label="حذف الحساب"
-                        className="self-end sm:self-auto rounded-lg p-2 text-rose-600 transition-colors hover:bg-rose-500/10"
+                        className="inline-flex min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center self-end sm:self-auto rounded-lg p-2 text-rose-600 transition-colors hover:bg-rose-500/10"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
