@@ -325,21 +325,32 @@ function sanitizeDraft(raw: Record<string, unknown>, idx: number): AiTemplateDra
         .slice(0, 3)
     : undefined;
 
+  const rawHeadline = str('headline', 140, 'أبرز أخبار وترشيحات الأنمي اليوم');
+  const rawTitle = str('animeTitleAr', 120, rawHeadline);
+  const rawEnglish = str('englishTitle', 120);
+  const cleanEnglish =
+    rawEnglish && rawEnglish.trim().toLowerCase() !== rawTitle.trim().toLowerCase()
+      ? rawEnglish
+      : undefined;
+  const rawPrevDate = str('previousDateText', 60);
+  const cleanPrevDate =
+    rawPrevDate && rawPrevDate !== 'الموعد السابق' ? rawPrevDate : undefined;
+
   return {
     id: `ai-draft-${Date.now()}-${idx}`,
     templateKind,
     templateLabelAr: TEMPLATE_LABEL_AR[templateKind],
     hookTitle: str('hookTitle', 120, 'مقترح بوست اليوم'),
     reasonAr: str('reasonAr', 220, 'محتوى جاهز للنشر بجودة عالية وتفاعل قوي.'),
-    animeQuery: str('animeQuery', 120, str('englishTitle', 120, str('animeTitleAr', 120, 'Anime'))),
+    animeQuery: str('animeQuery', 120, str('englishTitle', 120, rawTitle || 'Anime')),
     secondAnimeQuery: str('secondAnimeQuery', 120) || undefined,
     badgeText: str('badgeText', 50, templateKind === 'anime_announcement' ? 'خبر عاجل' : 'بوست اليوم'),
-    headline: str('headline', 140, 'أبرز أخبار وترشيحات الأنمي اليوم'),
-    animeTitleAr: str('animeTitleAr', 120, str('headline', 120, 'أنمي مميز')),
-    englishTitle: str('englishTitle', 120) || undefined,
-    details: str('details', 380, 'تابعوا تفاصيل الخبر أو التوصية الكاملة على قناتنا.'),
+    headline: rawHeadline,
+    animeTitleAr: rawTitle,
+    englishTitle: cleanEnglish,
+    details: str('details', 380, ''),
     releaseDateText: str('releaseDateText', 60) || undefined,
-    previousDateText: str('previousDateText', 60) || undefined,
+    previousDateText: cleanPrevDate,
     episodeNumber: str('episodeNumber', 40) || undefined,
     studioName: str('studioName', 60) || undefined,
     formatLabel: str('formatLabel', 40) || undefined,
@@ -349,7 +360,7 @@ function sanitizeDraft(raw: Record<string, unknown>, idx: number): AiTemplateDra
     alertMode: raw.alertMode === 'delay' ? 'delay' : 'release',
     ctaText: str('ctaText', 100, 'ما رأيكم؟ شاركونا توقعاتكم في التعليقات!'),
     sourceNote: str('sourceNote', 100) || undefined,
-    socialCaption: str('socialCaption', 900, str('headline', 140) + '\n\n#أنمي #OtakuFlQma'),
+    socialCaption: str('socialCaption', 900, rawHeadline + '\n\n#أنمي #OtakuFlQma'),
     suggestedTheme,
   };
 }
@@ -550,8 +561,9 @@ export async function convertNewsToTemplateWithGemini(
     preferred
       ? `يجب أن يكون templateKind هو "${preferred}" حصراً.`
       : 'اختر أنسب قالب تلقائياً: استخدم episode_alert إذا كان الخبر عن موعد حلقة أو تأجيل/توقف؛ واستخدم anime_announcement للأخبار العاجلة والمواسم الجديدة والأفلام والبوسترات؛ واستخدم three_point_summary للتحليلات أو ملخصات الأنمي؛ واستخدم before_after_forecast للتوقعات والمقارنات؛ واستخدم anime_quote إذا كان اقتباساً.',
-    'ترجم العنوان والتفاصيل إلى عربية احترافية مختصرة تناسب البطاقات البصرية (عنوان headline في سطر أو سطرين بحد أقصى، وتفاصيل details في 2–3 أسطر موجزة).',
-    'استخرج animeQuery بالاسم الإنجليزي أو الروماجي الرسمي للأنمي لجلبه تلقائياً من AniList.',
+    'ترجم العنوان والتفاصيل إلى عربية احترافية مختصرة تناسب البطاقات البصرية (عنوان headline في سطر قصير مثل "تأجيل رسمي للحلقة 13" بدون تكرار اسم الأنمي الموجود في animeTitleAr، وتفاصيل details في سطرين موجزين بدون تكرار التواريخ أو المصدر أو السؤال التفاعلي أو اليوزر @OtakuFlQma).',
+    'ضع الموعد السابق الفعلي في previousDateText والموعد الجديد الفعلي في releaseDateText (لا تضع أبداً عبارات مثل "الموعد السابق" داخل القيمة).',
+    'استخرج animeQuery بالاسم الإنجليزي أو الروماجي الرسمي للأنمي لجلبه تلقائياً من AniList، وضع englishTitle فقط إذا كان مختلفاً عن animeTitleAr.',
     'إذا كان الخبر عن تأجيل، اجعل alertMode = "delay" و urgencyMode = "breaking" واجعل badgeText مثلاً "عاجل · تأجيل".',
     'أعد JSON مطابقاً للمخطط فقط بدون أي نص خارجي.',
   ].join('\n');

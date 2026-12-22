@@ -116,13 +116,19 @@ export function AdminAiHomeStudio({
   const initialAutoTriggeredRef = useRef(false);
   const renderCounterRef = useRef(0);
 
+  const [socialHandle, setSocialHandle] = useState('@OtakuFlQma');
+  const [socialPlatformsText, setSocialPlatformsText] = useState('Facebook, Instagram, Threads');
+
   const brand = useMemo(
     () => ({
       customLogoUrl: customLogoUrl || null,
-      socialHandle: '@OtakuFlQma',
-      socialPlatforms: ['X', 'IG', 'YT'],
+      socialHandle: socialHandle.trim() || '@OtakuFlQma',
+      socialPlatforms: socialPlatformsText
+        .split(/[,،·•|]+/)
+        .map((p) => p.trim())
+        .filter(Boolean),
     }),
-    [customLogoUrl]
+    [customLogoUrl, socialHandle, socialPlatformsText]
   );
 
   const todayFormattedAr = useMemo(
@@ -704,19 +710,29 @@ export function AdminAiHomeStudio({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
-                    الشارة العلوية (Badge)
+                    {activeDraft.templateKind === 'episode_alert' ? 'شارة رقم الحلقة / البطاقة' : 'الشارة العلوية (Badge)'}
                   </label>
                   <input
                     type="text"
-                    value={activeDraft.badgeText}
-                    onChange={(e) => updateActiveDraftField('badgeText', e.target.value)}
+                    value={
+                      activeDraft.templateKind === 'episode_alert'
+                        ? activeDraft.episodeNumber || ''
+                        : activeDraft.badgeText
+                    }
+                    onChange={(e) =>
+                      updateActiveDraftField(
+                        activeDraft.templateKind === 'episode_alert' ? 'episodeNumber' : 'badgeText',
+                        e.target.value
+                      )
+                    }
+                    placeholder={activeDraft.templateKind === 'episode_alert' ? 'مثال: الحلقة 13' : 'خبر عاجل'}
                     className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-base sm:text-sm text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318] dark:text-white"
                   />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
-                    اسم الأنمي العربي / العنوان الفرعي
+                    اسم الأنمي (العنوان الأساسي)
                   </label>
                   <input
                     type="text"
@@ -729,7 +745,7 @@ export function AdminAiHomeStudio({
 
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
-                  العنوان الرئيسي على الصورة
+                  العنوان التوضيحي فوق اسم الأنمي
                 </label>
                 <input
                   type="text"
@@ -739,17 +755,228 @@ export function AdminAiHomeStudio({
                 />
               </div>
 
+              {activeDraft.templateKind === 'episode_alert' && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
+                      {activeDraft.alertMode === 'delay' ? 'الموعد السابق' : 'توقيت العرض / الحالة'}
+                    </label>
+                    <input
+                      type="text"
+                      value={
+                        activeDraft.alertMode === 'delay'
+                          ? activeDraft.previousDateText || ''
+                          : activeDraft.airTimeLabel || ''
+                      }
+                      onChange={(e) =>
+                        updateActiveDraftField(
+                          activeDraft.alertMode === 'delay' ? 'previousDateText' : 'airTimeLabel',
+                          e.target.value
+                        )
+                      }
+                      placeholder={activeDraft.alertMode === 'delay' ? 'مثال: 29 ديسمبر' : 'مثال: 6:00 مساءً'}
+                      className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-base sm:text-sm text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
+                      {activeDraft.alertMode === 'delay' ? 'الموعد الجديد' : 'يوم وتاريخ العرض'}
+                    </label>
+                    <input
+                      type="text"
+                      value={activeDraft.releaseDateText || ''}
+                      onChange={(e) => updateActiveDraftField('releaseDateText', e.target.value)}
+                      placeholder="مثال: 5 يناير"
+                      className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-base sm:text-sm font-bold text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
-                  التفاصيل الموجزة
+                  التفاصيل / الملاحظة الموجزة
                 </label>
                 <textarea
                   rows={2}
                   value={activeDraft.details}
                   onChange={(e) => updateActiveDraftField('details', e.target.value)}
+                  placeholder="اتركه فارغاً لإخفاء سطر الملاحظة"
                   className="w-full rounded-xl border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-base sm:text-sm text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318] dark:text-white"
                 />
               </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
+                    السؤال التفاعلي (CTA)
+                  </label>
+                  <input
+                    type="text"
+                    value={activeDraft.ctaText}
+                    onChange={(e) => updateActiveDraftField('ctaText', e.target.value)}
+                    placeholder="مثال: ما رأيك بهذا الخبر؟"
+                    className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-base sm:text-sm text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
+                    المصدر (اختياري)
+                  </label>
+                  <input
+                    type="text"
+                    value={activeDraft.sourceNote || ''}
+                    onChange={(e) => updateActiveDraftField('sourceNote', e.target.value)}
+                    placeholder="مثال: الحساب الرسمي للأنمي"
+                    className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-base sm:text-sm text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {activeDraft.templateKind === 'episode_alert' && (
+                <div className="space-y-3 border-t border-[#101318]/10 pt-3 dark:border-white/10">
+                  <div>
+                    <span className="mb-1.5 block text-xs font-bold text-[#374151] dark:text-[#BEBBB5]">
+                      محاذاة ومكان النصوص على الصورة
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([
+                        { id: 'right', label: 'يمين' },
+                        { id: 'center', label: 'منتصف' },
+                        { id: 'left', label: 'يسار' },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateActiveDraftField('textAlign', opt.id)}
+                          className={`min-h-[44px] rounded-xl border text-xs font-extrabold transition-colors ${
+                            (activeDraft.textAlign || 'right') === opt.id
+                              ? 'border-[#E60066] bg-[#E60066] text-white'
+                              : 'border-[#101318]/15 bg-[#F6F7F9] text-[#374151] dark:border-white/15 dark:bg-[#101318] dark:text-[#BEBBB5]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <details className="rounded-xl border border-[#101318]/12 bg-[#F6F7F9]/70 p-3 dark:border-white/12 dark:bg-[#101318]/60">
+                    <summary className="flex min-h-[32px] cursor-pointer select-none items-center text-xs font-extrabold text-[#101318] dark:text-white">
+                      تحكم كامل بكل نصوص البطاقة وإخفائها والفوتر
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <input
+                        type="text"
+                        value={activeDraft.ribbonText || ''}
+                        onChange={(e) => updateActiveDraftField('ribbonText', e.target.value)}
+                        placeholder="نص الشريط العلوي"
+                        className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-white px-3 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        dir="auto"
+                        value={activeDraft.englishTitle || ''}
+                        onChange={(e) => updateActiveDraftField('englishTitle', e.target.value)}
+                        placeholder="الاسم الإنجليزي / العنوان الفرعي (اختياري)"
+                        className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-white px-3 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                      />
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={activeDraft.previousDateLabel || ''}
+                          onChange={(e) => updateActiveDraftField('previousDateLabel', e.target.value)}
+                          placeholder={activeDraft.alertMode === 'delay' ? 'تسمية الموعد السابق' : 'تسمية الخانة اليمنى'}
+                          className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-white px-3 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                        />
+                        <input
+                          type="text"
+                          value={activeDraft.primaryDateLabel || ''}
+                          onChange={(e) => updateActiveDraftField('primaryDateLabel', e.target.value)}
+                          placeholder={activeDraft.alertMode === 'delay' ? 'تسمية الموعد الجديد' : 'تسمية الخانة اليسرى'}
+                          className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-white px-3 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={socialHandle}
+                          onChange={(e) => setSocialHandle(e.target.value)}
+                          placeholder="@OtakuFlQma"
+                          className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-white px-3 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                        />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={socialPlatformsText}
+                          onChange={(e) => setSocialPlatformsText(e.target.value)}
+                          placeholder="Facebook, Instagram, Threads"
+                          className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-white px-3 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => updateActiveDraftField('footerVariant', 'compact')}
+                          className={`min-h-[44px] rounded-xl border text-xs font-bold ${
+                            (activeDraft.footerVariant || 'compact') === 'compact'
+                              ? 'border-[#E60066] bg-[#E60066] text-white'
+                              : 'border-[#101318]/15 bg-white text-[#374151] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                          }`}
+                        >
+                          فوتر موحد (سطر واحد)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateActiveDraftField('footerVariant', 'classic')}
+                          className={`min-h-[44px] rounded-xl border text-xs font-bold ${
+                            activeDraft.footerVariant === 'classic'
+                              ? 'border-[#E60066] bg-[#E60066] text-white'
+                              : 'border-[#101318]/15 bg-white text-[#374151] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                          }`}
+                        >
+                          فوتر كلاسيكي بشعار نصي
+                        </button>
+                      </div>
+                      {activeDraft.footerVariant === 'classic' && (
+                        <input
+                          type="text"
+                          value={activeDraft.footerTagline || ''}
+                          onChange={(e) => updateActiveDraftField('footerTagline', e.target.value)}
+                          placeholder="الجملة السفلية في الفوتر"
+                          className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-white px-3 text-base sm:text-xs text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                        />
+                      )}
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        {([
+                          { label: 'الشريط العلوي', key: 'showRibbon' as const, val: activeDraft.showRibbon !== false },
+                          { label: 'شارة الحلقة', key: 'showEpisodeBadge' as const, val: activeDraft.showEpisodeBadge !== false },
+                          { label: 'العنوان الفرعي', key: 'showEnglishTitle' as const, val: activeDraft.showEnglishTitle !== false },
+                          { label: 'صندوق المواعيد', key: 'showDateBox' as const, val: activeDraft.showDateBox !== false },
+                          { label: 'الملاحظة', key: 'showNote' as const, val: activeDraft.showNote !== false },
+                          { label: 'السؤال التفاعلي', key: 'showCta' as const, val: activeDraft.showCta !== false },
+                          { label: 'سطر المصدر', key: 'showSource' as const, val: activeDraft.showSource !== false },
+                          { label: 'الفوتر', key: 'showFooter' as const, val: activeDraft.showFooter !== false },
+                        ]).map((toggle) => (
+                          <label
+                            key={toggle.key}
+                            className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-[#101318]/10 bg-white px-2.5 text-xs font-bold text-[#101318] dark:border-white/10 dark:bg-[#181B22] dark:text-white"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={toggle.val}
+                              onChange={(e) => updateActiveDraftField(toggle.key, e.target.checked)}
+                              className="h-4 w-4 accent-[#E60066]"
+                            />
+                            <span>{toggle.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              )}
 
               {/* Poster Matcher / Custom Image Override */}
               <div className="space-y-2 border-t border-[#101318]/10 pt-3 dark:border-white/10">

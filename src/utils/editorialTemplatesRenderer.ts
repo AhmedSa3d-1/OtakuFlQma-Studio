@@ -44,13 +44,26 @@ export interface EpisodeAlertCardConfig {
   animeTitle: string;
   englishTitle?: string;
   episodeNumber: string;
+  ribbonText?: string;
   headline: string;
   primaryDate: string; // new date when delayed, air date when release
   previousDate?: string; // old date when delayed
+  previousDateLabel?: string; // label for right column
+  primaryDateLabel?: string; // label for left column
   airTimeLabel?: string;
   noteText?: string;
   sourceText?: string;
   ctaText?: string;
+  textAlign?: 'right' | 'center' | 'left';
+  showRibbon?: boolean;
+  showEpisodeBadge?: boolean;
+  showEnglishTitle?: boolean;
+  showDateBox?: boolean;
+  showNote?: boolean;
+  showCta?: boolean;
+  showSource?: boolean;
+  footerVariant?: 'classic' | 'compact';
+  footerTagline?: string;
   imageUrl?: string | null;
   aspect: SocialAspectPreset;
   theme: StudioThemeId;
@@ -112,11 +125,19 @@ async function drawEditorialBrandLogo(
   }
 
   const ff = getDisplayFontForPreset(style.fontPreset);
+  const pos = style.logoPosition ?? 'top_right';
   ctx.save();
   ctx.font = `800 ${Math.round(effH * 0.44)}px ${ff}`;
   ctx.fillStyle = '#FFFFFF';
   ctx.textBaseline = 'middle';
-  fillTextRightExact(ctx, 'OtakuFlQma', width - 52, topY + baseMaxH / 2, 240);
+  if (pos === 'top_left') {
+    ctx.textAlign = 'left';
+    ctx.fillText('OtakuFlQma', 52, topY + baseMaxH / 2, 240);
+  } else if (pos === 'top_center') {
+    fillTextCenteredExact(ctx, 'OtakuFlQma', width / 2, topY + baseMaxH / 2, 240);
+  } else {
+    fillTextRightExact(ctx, 'OtakuFlQma', width - 52, topY + baseMaxH / 2, 240);
+  }
   ctx.restore();
   return baseMaxH;
 }
@@ -384,27 +405,28 @@ export async function renderEpisodeAlertCanvas(
     ctx.fillRect(0, 0, width, height);
   }
 
-  // Top Alert Ribbon
-  const ribbonH = isSquare ? 68 : 78;
-  drawDiagonalAlertBand(
-    ctx,
-    width,
-    ribbonH,
-    isDelay ? '#B91C1C' : '#047857',
-    isDelay ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.1)'
-  );
-  ctx.save();
-  ctx.font = `900 ${isSquare ? 26 : 30}px ${displayFont}`;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.textBaseline = 'middle';
-  fillTextCenteredExact(
-    ctx,
-    isDelay ? '🚨 تنبيه عاجل · تأجيل عرض الحلقة' : '🔔 موعد نزول الحلقة الجديدة',
-    width / 2,
-    ribbonH / 2 + 1,
-    width - 60
-  );
-  ctx.restore();
+  // Top Alert Ribbon (editable and hideable)
+  const showRibbon = config.showRibbon !== false;
+  const ribbonH = showRibbon ? (isSquare ? 68 : 78) : 0;
+  if (showRibbon) {
+    drawDiagonalAlertBand(
+      ctx,
+      width,
+      ribbonH,
+      isDelay ? '#B91C1C' : '#047857',
+      isDelay ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.1)'
+    );
+    const defaultRibbon = isDelay
+      ? '🚨 تنبيه عاجل · تأجيل عرض الحلقة'
+      : '🔔 موعد نزول الحلقة الجديدة';
+    const ribbonLabel = config.ribbonText?.trim() || defaultRibbon;
+    ctx.save();
+    ctx.font = `900 ${isSquare ? 26 : 30}px ${displayFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    fillTextCenteredExact(ctx, ribbonLabel, width / 2, ribbonH / 2 + 1, width - 60);
+    ctx.restore();
+  }
 
   await drawEditorialBrandLogo(
     ctx,
@@ -415,10 +437,21 @@ export async function renderEpisodeAlertCanvas(
     resolved
   );
 
-  // Episode giant pill on left side opposite logo
-  if (resolved.logoPosition !== 'top_left') {
-    const epBadgeText = config.episodeNumber.trim() || 'الحلقة القادمة';
+  // Episode giant pill on opposite side of logo
+  const showEpisodeBadge = config.showEpisodeBadge !== false && Boolean(config.episodeNumber.trim());
+  if (showEpisodeBadge && resolved.logoPosition !== 'top_left') {
+    const epBadgeText = config.episodeNumber.trim();
     drawBadgePill(ctx, epBadgeText, 48, ribbonH + (isSquare ? 38 : 54), 'left', {
+      bg: hexToRgba(accentHex, 0.9),
+      border: highlightHex,
+      textColor: '#FFFFFF',
+      fontSize: isSquare ? 19 : 22,
+      height: 46,
+      fontFamily: displayFont,
+    });
+  } else if (showEpisodeBadge && resolved.logoPosition === 'top_left') {
+    const epBadgeText = config.episodeNumber.trim();
+    drawBadgePill(ctx, epBadgeText, width - 48, ribbonH + (isSquare ? 38 : 54), 'right', {
       bg: hexToRgba(accentHex, 0.9),
       border: highlightHex,
       textColor: '#FFFFFF',
@@ -428,19 +461,48 @@ export async function renderEpisodeAlertCanvas(
     });
   }
 
-  const footerReserve = resolved.showFooter ? 96 : 42;
+  const footerVariant = config.footerVariant ?? 'compact';
+  const footerReserve = resolved.showFooter ? (footerVariant === 'compact' ? 76 : 104) : 40;
   const padX = isSquare ? 52 : 62;
   const maxW = width - padX * 2;
   const rightX = width - padX;
+  const align = config.textAlign ?? 'right';
 
-  const hlLines = wrapTextLines(
-    ctx,
-    config.headline.trim() ||
-      (isDelay ? 'تأجيل رسمي للحلقة القادمة' : 'ترقبوا العرض الجديد هذا الأسبوع'),
-    maxW,
-    2
-  );
-  const titleLines = wrapTextLines(ctx, config.animeTitle.trim() || 'عنوان الأنمي', maxW, 2);
+  const drawAlignedLine = (text: string, y: number, limitW = maxW) => {
+    if (align === 'center') {
+      fillTextCenteredExact(ctx, text, width / 2, y, limitW);
+    } else if (align === 'left') {
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.fillText(truncateTextToWidth(ctx, text, limitW), padX, y, limitW);
+      ctx.restore();
+    } else {
+      fillTextRightExact(ctx, text, rightX, y, limitW);
+    }
+  };
+
+  // Deduplication guards so identical strings never repeat on the card
+  const normCmp = (s: string) => s.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+  const rawTitle = config.animeTitle.trim() || 'عنوان الأنمي';
+  const rawHeadline = config.headline.trim();
+  const effectiveHeadline =
+    rawHeadline && normCmp(rawHeadline) !== normCmp(rawTitle) ? rawHeadline : '';
+
+  const rawEnglish = config.englishTitle?.trim() || '';
+  const showEnglish =
+    config.showEnglishTitle !== false &&
+    Boolean(rawEnglish) &&
+    normCmp(rawEnglish) !== normCmp(rawTitle) &&
+    !/^[:\d\s]+$/.test(rawEnglish);
+
+  const showDateBox = config.showDateBox !== false;
+  const showNote = config.showNote !== false;
+  const showCta = config.showCta !== false && Boolean(config.ctaText?.trim());
+  const rawSource = config.sourceText?.trim() || '';
+  const showSource = config.showSource !== false && Boolean(rawSource);
+
+  const hlLines = effectiveHeadline ? wrapTextLines(ctx, effectiveHeadline, maxW, 2) : [];
+  const titleLines = wrapTextLines(ctx, rawTitle, maxW, 2);
 
   const bottomLimit = height - footerReserve - 24;
   const hlFontSize = isSquare ? 30 : isStory ? 44 : 36;
@@ -448,175 +510,191 @@ export async function renderEpisodeAlertCanvas(
   const hlLineH = Math.round(hlFontSize * 1.38);
   const titleLineH = Math.round(titleFontSize * 1.32);
 
-  const cardH = isDelay ? (isSquare ? 148 : 172) : isSquare ? 124 : 146;
-  const noteLines = config.noteText?.trim()
-    ? wrapTextLines(ctx, config.noteText.trim(), maxW - 36, 2)
-    : [];
-  const totalBlockH =
-    hlLines.length * hlLineH +
-    14 +
-    titleLines.length * titleLineH +
-    (config.englishTitle?.trim() ? 32 : 0) +
-    28 +
-    cardH +
-    (noteLines.length > 0 ? 20 + noteLines.length * 32 : 0) +
-    (config.ctaText?.trim() ? 42 : 0) +
-    (config.sourceText?.trim() ? 26 : 0);
+  const cardH = showDateBox ? (isDelay ? (isSquare ? 148 : 172) : isSquare ? 124 : 146) : 0;
+  const cleanedNote = showNote ? (config.noteText?.trim() || '') : '';
+  const noteLines =
+    cleanedNote &&
+    (!showCta || normCmp(cleanedNote) !== normCmp(config.ctaText?.trim() || ''))
+      ? wrapTextLines(ctx, cleanedNote, maxW - 24, 3)
+      : [];
 
-  let cy = Math.max(ribbonH + 145, bottomLimit - totalBlockH);
+  const totalBlockH =
+    (hlLines.length > 0 ? hlLines.length * hlLineH + 12 : 0) +
+    titleLines.length * titleLineH +
+    (showEnglish ? 34 : 0) +
+    (showDateBox ? 24 + cardH + 20 : 20) +
+    (noteLines.length > 0 ? noteLines.length * 32 + 10 : 0) +
+    (showCta ? 40 : 0) +
+    (showSource ? 26 : 0);
+
+  let cy = Math.max(ribbonH + 140, bottomLimit - totalBlockH);
+  ctx.textBaseline = 'middle';
 
   // Kicker headline
-  ctx.font = `800 ${hlFontSize}px ${displayFont}`;
-  ctx.fillStyle = highlightHex;
-  ctx.textBaseline = 'middle';
-  for (const line of hlLines) {
-    fillTextRightExact(ctx, line, rightX, cy + hlLineH / 2, maxW);
-    cy += hlLineH;
+  if (hlLines.length > 0) {
+    ctx.font = `800 ${hlFontSize}px ${displayFont}`;
+    ctx.fillStyle = highlightHex;
+    for (const line of hlLines) {
+      drawAlignedLine(line, cy + hlLineH / 2, maxW);
+      cy += hlLineH;
+    }
+    cy += 10;
   }
-  cy += 10;
 
   // Anime Title
   ctx.font = `900 ${titleFontSize}px ${displayFont}`;
   ctx.fillStyle = '#FFFFFF';
   for (const line of titleLines) {
-    fillTextRightExact(ctx, line, rightX, cy + titleLineH / 2, maxW);
+    drawAlignedLine(line, cy + titleLineH / 2, maxW);
     cy += titleLineH;
   }
 
-  if (config.englishTitle?.trim()) {
+  // Optional English / Subtitle (only if distinct from main title)
+  if (showEnglish) {
     ctx.font = `600 ${isSquare ? 18 : 21}px ${bodyFont}`;
     ctx.fillStyle = 'rgba(255,255,255,0.72)';
-    fillTextRightExact(
-      ctx,
-      isolateLtr(truncateTextToWidth(ctx, config.englishTitle.trim(), maxW)),
-      rightX,
-      cy + 16,
-      maxW
-    );
-    cy += 32;
+    const engDisplay = isolateLtr(truncateTextToWidth(ctx, rawEnglish, maxW));
+    drawAlignedLine(engDisplay, cy + 16, maxW);
+    cy += 34;
   }
 
-  cy += 24;
+  cy += showDateBox ? 22 : 16;
 
   // Date Comparison / Schedule Box
-  ctx.save();
-  ctx.fillStyle = 'rgba(13, 17, 25, 0.9)';
-  ctx.strokeStyle = hexToRgba(accentHex, 0.95);
-  ctx.lineWidth = 3;
-  drawRoundedRect(ctx, padX, cy, maxW, cardH, Math.min(20, resolved.cardRadius + 2));
-  ctx.fill();
-  ctx.stroke();
-
-  if (isDelay) {
-    const colW = (maxW - 84) / 2;
-    const rightColCenter = padX + maxW - 24 - colW / 2;
-    const leftColCenter = padX + 24 + colW / 2;
-
-    // Right column: Old date crossed out
-    ctx.font = `700 ${isSquare ? 16 : 19}px ${bodyFont}`;
-    ctx.fillStyle = 'rgba(255,255,255,0.62)';
-    fillTextCenteredExact(ctx, 'الموعد السابق', rightColCenter, cy + cardH * 0.28, colW);
-
-    const oldStr = config.previousDate?.trim() || 'غير محدد';
-    ctx.font = `800 ${isSquare ? 24 : 29}px ${displayFont}`;
-    ctx.fillStyle = '#94A3B8';
-    fillTextCenteredExact(ctx, truncateTextToWidth(ctx, oldStr, colW - 16), rightColCenter, cy + cardH * 0.62, colW);
-    const oldW = Math.min(colW - 20, ctx.measureText(oldStr).width + 14);
-    ctx.strokeStyle = '#EF4444';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(rightColCenter - oldW / 2, cy + cardH * 0.62);
-    ctx.lineTo(rightColCenter + oldW / 2, cy + cardH * 0.62);
+  if (showDateBox) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(13, 17, 25, 0.9)';
+    ctx.strokeStyle = hexToRgba(accentHex, 0.95);
+    ctx.lineWidth = 3;
+    drawRoundedRect(ctx, padX, cy, maxW, cardH, Math.min(20, resolved.cardRadius + 2));
+    ctx.fill();
     ctx.stroke();
 
-    // Arrow center
-    ctx.font = `900 ${isSquare ? 34 : 42}px ${displayFont}`;
-    ctx.fillStyle = '#FCA5A5';
-    fillTextCenteredExact(ctx, '←', width / 2, cy + cardH * 0.56, 60);
+    if (isDelay) {
+      const colW = (maxW - 84) / 2;
+      const rightColCenter = padX + maxW - 24 - colW / 2;
+      const leftColCenter = padX + 24 + colW / 2;
+      const prevLabel = config.previousDateLabel?.trim() || 'الموعد السابق';
+      const newLabel = config.primaryDateLabel?.trim() || 'الموعد الجديد';
 
-    // Left column: New date glowing
-    ctx.font = `700 ${isSquare ? 16 : 19}px ${bodyFont}`;
-    ctx.fillStyle = '#FCA5A5';
-    fillTextCenteredExact(ctx, 'الموعد الجديد', leftColCenter, cy + cardH * 0.28, colW);
-    ctx.font = `900 ${isSquare ? 26 : 31}px ${displayFont}`;
-    ctx.fillStyle = '#FFFFFF';
-    fillTextCenteredExact(
-      ctx,
-      truncateTextToWidth(ctx, config.primaryDate.trim() || 'يُعلن لاحقاً', colW - 12),
-      leftColCenter,
-      cy + cardH * 0.62,
-      colW
-    );
-  } else {
-    const halfW = maxW / 2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(width / 2, cy + 20);
-    ctx.lineTo(width / 2, cy + cardH - 20);
-    ctx.stroke();
+      // Right column: Old date crossed out
+      ctx.font = `700 ${isSquare ? 16 : 19}px ${bodyFont}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.62)';
+      fillTextCenteredExact(ctx, prevLabel, rightColCenter, cy + cardH * 0.28, colW);
 
-    ctx.font = `700 ${isSquare ? 16 : 19}px ${bodyFont}`;
-    ctx.fillStyle = '#6EE7B7';
-    fillTextCenteredExact(ctx, 'يوم وموعد العرض', padX + halfW * 1.5, cy + cardH * 0.3, halfW - 24);
-    ctx.font = `900 ${isSquare ? 27 : 32}px ${displayFont}`;
-    ctx.fillStyle = '#FFFFFF';
-    fillTextCenteredExact(
-      ctx,
-      truncateTextToWidth(ctx, config.primaryDate.trim() || 'الأحد القادم', halfW - 28),
-      padX + halfW * 1.5,
-      cy + cardH * 0.66,
-      halfW - 28
-    );
+      const rawPrev = config.previousDate?.trim() || '';
+      const oldStr = rawPrev && rawPrev !== prevLabel ? rawPrev : 'غير محدد';
+      ctx.font = `800 ${isSquare ? 24 : 29}px ${displayFont}`;
+      ctx.fillStyle = '#94A3B8';
+      fillTextCenteredExact(
+        ctx,
+        truncateTextToWidth(ctx, oldStr, colW - 16),
+        rightColCenter,
+        cy + cardH * 0.62,
+        colW
+      );
+      if (oldStr !== 'غير محدد') {
+        const oldW = Math.min(colW - 20, ctx.measureText(oldStr).width + 14);
+        ctx.strokeStyle = '#EF4444';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(rightColCenter - oldW / 2, cy + cardH * 0.62);
+        ctx.lineTo(rightColCenter + oldW / 2, cy + cardH * 0.62);
+        ctx.stroke();
+      }
 
-    ctx.font = `700 ${isSquare ? 16 : 19}px ${bodyFont}`;
-    ctx.fillStyle = '#F2D27A';
-    fillTextCenteredExact(ctx, 'التوقيت / الحالة', padX + halfW * 0.5, cy + cardH * 0.3, halfW - 24);
-    ctx.font = `900 ${isSquare ? 25 : 30}px ${displayFont}`;
-    ctx.fillStyle = '#FFFFFF';
-    fillTextCenteredExact(
-      ctx,
-      truncateTextToWidth(ctx, config.airTimeLabel?.trim() || 'متاح فور الصدور', halfW - 28),
-      padX + halfW * 0.5,
-      cy + cardH * 0.66,
-      halfW - 28
-    );
+      // Arrow center
+      ctx.font = `900 ${isSquare ? 34 : 42}px ${displayFont}`;
+      ctx.fillStyle = '#FCA5A5';
+      fillTextCenteredExact(ctx, '←', width / 2, cy + cardH * 0.56, 60);
+
+      // Left column: New date glowing
+      ctx.font = `700 ${isSquare ? 16 : 19}px ${bodyFont}`;
+      ctx.fillStyle = '#FCA5A5';
+      fillTextCenteredExact(ctx, newLabel, leftColCenter, cy + cardH * 0.28, colW);
+      ctx.font = `900 ${isSquare ? 26 : 31}px ${displayFont}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextCenteredExact(
+        ctx,
+        truncateTextToWidth(ctx, config.primaryDate.trim() || 'يُعلن لاحقاً', colW - 12),
+        leftColCenter,
+        cy + cardH * 0.62,
+        colW
+      );
+    } else {
+      const halfW = maxW / 2;
+      const rightLabel = config.previousDateLabel?.trim() || 'يوم وموعد العرض';
+      const leftLabel = config.primaryDateLabel?.trim() || 'التوقيت / الحالة';
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(width / 2, cy + 20);
+      ctx.lineTo(width / 2, cy + cardH - 20);
+      ctx.stroke();
+
+      ctx.font = `700 ${isSquare ? 16 : 19}px ${bodyFont}`;
+      ctx.fillStyle = '#6EE7B7';
+      fillTextCenteredExact(ctx, rightLabel, padX + halfW * 1.5, cy + cardH * 0.3, halfW - 24);
+      ctx.font = `900 ${isSquare ? 27 : 32}px ${displayFont}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextCenteredExact(
+        ctx,
+        truncateTextToWidth(ctx, config.primaryDate.trim() || 'الأحد القادم', halfW - 28),
+        padX + halfW * 1.5,
+        cy + cardH * 0.66,
+        halfW - 28
+      );
+
+      ctx.font = `700 ${isSquare ? 16 : 19}px ${bodyFont}`;
+      ctx.fillStyle = '#F2D27A';
+      fillTextCenteredExact(ctx, leftLabel, padX + halfW * 0.5, cy + cardH * 0.3, halfW - 24);
+      ctx.font = `900 ${isSquare ? 25 : 30}px ${displayFont}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextCenteredExact(
+        ctx,
+        truncateTextToWidth(ctx, config.airTimeLabel?.trim() || 'متاح فور الصدور', halfW - 28),
+        padX + halfW * 0.5,
+        cy + cardH * 0.66,
+        halfW - 28
+      );
+    }
+    ctx.restore();
+    cy += cardH + 20;
   }
-  ctx.restore();
-  cy += cardH + 20;
 
   if (noteLines.length > 0) {
     ctx.font = `600 ${isSquare ? 18 : 21}px ${bodyFont}`;
     ctx.fillStyle = 'rgba(255,255,255,0.9)';
     for (const line of noteLines) {
-      fillTextRightExact(ctx, line, rightX, cy + 16, maxW);
+      drawAlignedLine(line, cy + 16, maxW);
       cy += 32;
     }
     cy += 8;
   }
 
-  if (config.ctaText?.trim()) {
+  if (showCta) {
     ctx.font = `800 ${isSquare ? 18 : 21}px ${displayFont}`;
     ctx.fillStyle = highlightHex;
-    fillTextRightExact(ctx, truncateTextToWidth(ctx, config.ctaText.trim(), maxW), rightX, cy + 18, maxW);
+    drawAlignedLine(config.ctaText!.trim(), cy + 18, maxW);
     cy += 40;
   }
 
-  if (config.sourceText?.trim()) {
+  if (showSource) {
+    const formattedSource = /^المصدر\s*[:：]/.test(rawSource)
+      ? rawSource
+      : `المصدر: ${rawSource}`;
     ctx.font = `600 ${isSquare ? 14 : 16}px ${bodyFont}`;
     ctx.fillStyle = 'rgba(255,255,255,0.62)';
-    fillTextRightExact(
-      ctx,
-      truncateTextToWidth(ctx, `المصدر: ${config.sourceText.trim()}`, maxW),
-      rightX,
-      cy + 12,
-      maxW
-    );
+    drawAlignedLine(formattedSource, cy + 12, maxW);
   }
 
   drawStudioFooter(ctx, width, height, {
     handle: config.brand.socialHandle,
     platforms: config.brand.socialPlatforms,
+    tagline: config.footerTagline,
+    accentHex,
+    variant: footerVariant,
     style: resolved,
   });
 

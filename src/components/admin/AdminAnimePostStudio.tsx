@@ -430,6 +430,19 @@ export function AdminAnimePostStudio({
   const [epAlertSource, setEpAlertSource] = useState('الحساب الرسمي للأنمي');
   const [epAlertCta, setEpAlertCta] = useState('هل أنت متحمس للحلقة رغم التأجيل؟');
   const [epAlertImageUrl, setEpAlertImageUrl] = useState('');
+  const [epAlertRibbonText, setEpAlertRibbonText] = useState('');
+  const [epAlertPrevLabel, setEpAlertPrevLabel] = useState('');
+  const [epAlertPrimaryLabel, setEpAlertPrimaryLabel] = useState('');
+  const [epAlertTextAlign, setEpAlertTextAlign] = useState<'right' | 'center' | 'left'>('right');
+  const [epAlertShowRibbon, setEpAlertShowRibbon] = useState(true);
+  const [epAlertShowBadge, setEpAlertShowBadge] = useState(true);
+  const [epAlertShowEnglish, setEpAlertShowEnglish] = useState(true);
+  const [epAlertShowDateBox, setEpAlertShowDateBox] = useState(true);
+  const [epAlertShowNote, setEpAlertShowNote] = useState(true);
+  const [epAlertShowCta, setEpAlertShowCta] = useState(true);
+  const [epAlertShowSource, setEpAlertShowSource] = useState(true);
+  const [epAlertFooterVariant, setEpAlertFooterVariant] = useState<'compact' | 'classic'>('compact');
+  const [epAlertFooterTagline, setEpAlertFooterTagline] = useState('');
 
   // New Editorial Template 3: Before/After OR Next Episode Forecast
   const [bafMode, setBafMode] = useState<'before_after' | 'forecast'>('forecast');
@@ -1522,13 +1535,26 @@ export function AdminAnimePostStudio({
           animeTitle: epAlertAnimeTitle || 'عنوان الأنمي',
           englishTitle: epAlertEnglishTitle,
           episodeNumber: epAlertNumber,
+          ribbonText: epAlertRibbonText,
           headline: epAlertHeadline,
           previousDate: epAlertPrevDate,
           primaryDate: epAlertPrimaryDate,
+          previousDateLabel: epAlertPrevLabel,
+          primaryDateLabel: epAlertPrimaryLabel,
           airTimeLabel: epAlertAirTime,
           noteText: epAlertNote,
           sourceText: epAlertSource,
           ctaText: epAlertCta,
+          textAlign: epAlertTextAlign,
+          showRibbon: epAlertShowRibbon,
+          showEpisodeBadge: epAlertShowBadge,
+          showEnglishTitle: epAlertShowEnglish,
+          showDateBox: epAlertShowDateBox,
+          showNote: epAlertShowNote,
+          showCta: epAlertShowCta,
+          showSource: epAlertShowSource,
+          footerVariant: epAlertFooterVariant,
+          footerTagline: epAlertFooterTagline || undefined,
           imageUrl: epAlertImageUrl.trim() || null,
           aspect: targetAspect,
           theme: style.theme,
@@ -1621,6 +1647,19 @@ export function AdminAnimePostStudio({
       epAlertSource,
       epAlertCta,
       epAlertImageUrl,
+      epAlertRibbonText,
+      epAlertPrevLabel,
+      epAlertPrimaryLabel,
+      epAlertTextAlign,
+      epAlertShowRibbon,
+      epAlertShowBadge,
+      epAlertShowEnglish,
+      epAlertShowDateBox,
+      epAlertShowNote,
+      epAlertShowCta,
+      epAlertShowSource,
+      epAlertFooterVariant,
+      epAlertFooterTagline,
       bafMode,
       bafBadge,
       bafHeadline,
@@ -2069,6 +2108,19 @@ export function AdminAnimePostStudio({
                 epAlertNote: epAlertNote.trim().slice(0, 300),
                 epAlertSource: epAlertSource.trim().slice(0, 120),
                 epAlertCta: epAlertCta.trim().slice(0, 160),
+                epAlertRibbonText: epAlertRibbonText.trim().slice(0, 100),
+                epAlertPrevLabel: epAlertPrevLabel.trim().slice(0, 50),
+                epAlertPrimaryLabel: epAlertPrimaryLabel.trim().slice(0, 50),
+                epAlertTextAlign,
+                epAlertShowRibbon,
+                epAlertShowBadge,
+                epAlertShowEnglish,
+                epAlertShowDateBox,
+                epAlertShowNote,
+                epAlertShowCta,
+                epAlertShowSource,
+                epAlertFooterVariant,
+                epAlertFooterTagline: epAlertFooterTagline.trim().slice(0, 100),
                 epAlertImageUrl: safeNonData(epAlertImageUrl),
                 aspect,
                 seasonMode,
@@ -2197,6 +2249,19 @@ export function AdminAnimePostStudio({
     epAlertSource,
     epAlertCta,
     epAlertImageUrl,
+    epAlertRibbonText,
+    epAlertPrevLabel,
+    epAlertPrimaryLabel,
+    epAlertTextAlign,
+    epAlertShowRibbon,
+    epAlertShowBadge,
+    epAlertShowEnglish,
+    epAlertShowDateBox,
+    epAlertShowNote,
+    epAlertShowCta,
+    epAlertShowSource,
+    epAlertFooterVariant,
+    epAlertFooterTagline,
     bafMode,
     bafBadge,
     bafHeadline,
@@ -2266,6 +2331,23 @@ export function AdminAnimePostStudio({
           if (typeof parsed.epAlertNote === 'string') setEpAlertNote(parsed.epAlertNote);
           if (typeof parsed.epAlertSource === 'string') setEpAlertSource(parsed.epAlertSource);
           if (typeof parsed.epAlertCta === 'string') setEpAlertCta(parsed.epAlertCta);
+          if (typeof parsed.epAlertRibbonText === 'string') setEpAlertRibbonText(parsed.epAlertRibbonText);
+          if (typeof parsed.epAlertPrevLabel === 'string') setEpAlertPrevLabel(parsed.epAlertPrevLabel);
+          if (typeof parsed.epAlertPrimaryLabel === 'string') setEpAlertPrimaryLabel(parsed.epAlertPrimaryLabel);
+          if (parsed.epAlertTextAlign === 'right' || parsed.epAlertTextAlign === 'center' || parsed.epAlertTextAlign === 'left') {
+            setEpAlertTextAlign(parsed.epAlertTextAlign);
+          }
+          if (typeof parsed.epAlertShowRibbon === 'boolean') setEpAlertShowRibbon(parsed.epAlertShowRibbon);
+          if (typeof parsed.epAlertShowBadge === 'boolean') setEpAlertShowBadge(parsed.epAlertShowBadge);
+          if (typeof parsed.epAlertShowEnglish === 'boolean') setEpAlertShowEnglish(parsed.epAlertShowEnglish);
+          if (typeof parsed.epAlertShowDateBox === 'boolean') setEpAlertShowDateBox(parsed.epAlertShowDateBox);
+          if (typeof parsed.epAlertShowNote === 'boolean') setEpAlertShowNote(parsed.epAlertShowNote);
+          if (typeof parsed.epAlertShowCta === 'boolean') setEpAlertShowCta(parsed.epAlertShowCta);
+          if (typeof parsed.epAlertShowSource === 'boolean') setEpAlertShowSource(parsed.epAlertShowSource);
+          if (parsed.epAlertFooterVariant === 'compact' || parsed.epAlertFooterVariant === 'classic') {
+            setEpAlertFooterVariant(parsed.epAlertFooterVariant);
+          }
+          if (typeof parsed.epAlertFooterTagline === 'string') setEpAlertFooterTagline(parsed.epAlertFooterTagline);
           if (typeof parsed.epAlertImageUrl === 'string') setEpAlertImageUrl(parsed.epAlertImageUrl);
           onToast('success', `تم فتح مسودة التنبيه "${item.title}" للتعديل.`);
           return;
@@ -3440,22 +3522,30 @@ export function AdminAnimePostStudio({
                   value={epAlertAnimeTitle}
                   onChange={(e) => setEpAlertAnimeTitle(e.target.value)}
                   placeholder="اسم الأنمي"
-                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                 />
                 <input
                   type="text"
                   value={epAlertNumber}
                   onChange={(e) => setEpAlertNumber(e.target.value)}
                   placeholder="مثال: الحلقة 12"
-                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                 />
               </div>
               <input
                 type="text"
                 value={epAlertHeadline}
                 onChange={(e) => setEpAlertHeadline(e.target.value)}
-                placeholder="العنوان الرئيسي"
-                className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                placeholder="العنوان الرئيسي (فوق اسم الأنمي)"
+                className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+              />
+              <input
+                type="text"
+                dir="auto"
+                value={epAlertEnglishTitle}
+                onChange={(e) => setEpAlertEnglishTitle(e.target.value)}
+                placeholder="الاسم الإنجليزي / العنوان الفرعي (اختياري)"
+                className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {epAlertMode === 'delay' ? (
@@ -3463,40 +3553,182 @@ export function AdminAnimePostStudio({
                     type="text"
                     value={epAlertPrevDate}
                     onChange={(e) => setEpAlertPrevDate(e.target.value)}
-                    placeholder="الموعد السابق"
-                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    placeholder="الموعد السابق (مثال: 29 ديسمبر)"
+                    className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                   />
                 ) : (
                   <input
                     type="text"
                     value={epAlertAirTime}
                     onChange={(e) => setEpAlertAirTime(e.target.value)}
-                    placeholder="توقيت العرض"
-                    className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                    placeholder="توقيت العرض / الحالة"
+                    className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                   />
                 )}
                 <input
                   type="text"
                   value={epAlertPrimaryDate}
                   onChange={(e) => setEpAlertPrimaryDate(e.target.value)}
-                  placeholder={epAlertMode === 'delay' ? 'الموعد الجديد' : 'يوم وتاريخ العرض'}
-                  className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                  placeholder={epAlertMode === 'delay' ? 'الموعد الجديد (مثال: 5 يناير)' : 'يوم وتاريخ العرض'}
+                  className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                 />
               </div>
               <textarea
                 rows={2}
                 value={epAlertNote}
                 onChange={(e) => setEpAlertNote(e.target.value)}
-                placeholder="سبب التأجيل أو ملاحظة للمتابعين..."
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                placeholder="سبب التأجيل أو ملاحظة للمتابعين (اتركه فارغاً لإخفائه)..."
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-base sm:text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
               />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={epAlertCta}
+                  onChange={(e) => setEpAlertCta(e.target.value)}
+                  placeholder="السؤال التفاعلي (مثال: ما رأيك بالتأجيل؟)"
+                  className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+                <input
+                  type="text"
+                  value={epAlertSource}
+                  onChange={(e) => setEpAlertSource(e.target.value)}
+                  placeholder="المصدر (مثال: الحساب الرسمي)"
+                  className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                />
+              </div>
+
+              {/* Text alignment selector (Right / Center / Left) */}
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold text-[#4B5563] dark:text-[#BEBBB5]">
+                  محاذاة ومكان النصوص على الصورة
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { id: 'right', label: 'يمين' },
+                    { id: 'center', label: 'منتصف' },
+                    { id: 'left', label: 'يسار' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setEpAlertTextAlign(opt.id)}
+                      className={`min-h-[44px] rounded-xl border text-xs font-extrabold transition-colors ${
+                        epAlertTextAlign === opt.id
+                          ? 'border-[#E60066] bg-[#E60066] text-white'
+                          : 'border-[#101318]/15 bg-[#F6F7F9] text-[#434956] dark:border-white/15 dark:bg-[#101318] dark:text-[#BEBBB5]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Advanced customization: Ribbon, box labels, footer style, visibility toggles */}
+              <details className="rounded-xl border border-[#101318]/12 bg-[#F6F7F9]/70 p-3 dark:border-white/12 dark:bg-[#101318]/60">
+                <summary className="cursor-pointer select-none text-xs font-extrabold text-[#101318] dark:text-white min-h-[32px] flex items-center">
+                  تخصيص كل النصوص وإظهار/إخفاء العناصر والفوتر
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <input
+                    type="text"
+                    value={epAlertRibbonText}
+                    onChange={(e) => setEpAlertRibbonText(e.target.value)}
+                    placeholder={
+                      epAlertMode === 'delay'
+                        ? 'نص الشريط العلوي (الافتراضي: تنبيه عاجل · تأجيل عرض الحلقة)'
+                        : 'نص الشريط العلوي (الافتراضي: موعد نزول الحلقة الجديدة)'
+                    }
+                    className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-white px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={epAlertPrevLabel}
+                      onChange={(e) => setEpAlertPrevLabel(e.target.value)}
+                      placeholder={epAlertMode === 'delay' ? 'عنوان الخانة اليمنى (الموعد السابق)' : 'عنوان الخانة اليمنى (يوم وموعد العرض)'}
+                      className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-white px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      value={epAlertPrimaryLabel}
+                      onChange={(e) => setEpAlertPrimaryLabel(e.target.value)}
+                      placeholder={epAlertMode === 'delay' ? 'عنوان الخانة اليسرى (الموعد الجديد)' : 'عنوان الخانة اليسرى (التوقيت / الحالة)'}
+                      className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-white px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-bold text-[#4B5563] dark:text-[#BEBBB5]">
+                      نمط الفوتر (مطابق لباقي القوالب)
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEpAlertFooterVariant('compact')}
+                        className={`min-h-[44px] rounded-xl border text-xs font-bold ${
+                          epAlertFooterVariant === 'compact'
+                            ? 'border-[#E60066] bg-[#E60066] text-white'
+                            : 'border-[#101318]/15 bg-white text-[#434956] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                        }`}
+                      >
+                        موحد مدمج (سطر واحد)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEpAlertFooterVariant('classic')}
+                        className={`min-h-[44px] rounded-xl border text-xs font-bold ${
+                          epAlertFooterVariant === 'classic'
+                            ? 'border-[#E60066] bg-[#E60066] text-white'
+                            : 'border-[#101318]/15 bg-white text-[#434956] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
+                        }`}
+                      >
+                        كلاسيكي مع شعار نصي
+                      </button>
+                    </div>
+                  </div>
+                  {epAlertFooterVariant === 'classic' && (
+                    <input
+                      type="text"
+                      value={epAlertFooterTagline}
+                      onChange={(e) => setEpAlertFooterTagline(e.target.value)}
+                      placeholder="الجملة السفلية في الفوتر (الافتراضي: من القمة نتابع عالم الأنمي · OtakuFlQma)"
+                      className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-white px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                    />
+                  )}
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    {([
+                      { label: 'الشريط العلوي', checked: epAlertShowRibbon, set: setEpAlertShowRibbon },
+                      { label: 'شارة رقم الحلقة', checked: epAlertShowBadge, set: setEpAlertShowBadge },
+                      { label: 'العنوان الفرعي', checked: epAlertShowEnglish, set: setEpAlertShowEnglish },
+                      { label: 'صندوق المواعيد', checked: epAlertShowDateBox, set: setEpAlertShowDateBox },
+                      { label: 'الملاحظة / السبب', checked: epAlertShowNote, set: setEpAlertShowNote },
+                      { label: 'السؤال التفاعلي', checked: epAlertShowCta, set: setEpAlertShowCta },
+                      { label: 'سطر المصدر', checked: epAlertShowSource, set: setEpAlertShowSource },
+                    ]).map((item) => (
+                      <label
+                        key={item.label}
+                        className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-[#101318]/10 bg-white px-2.5 text-xs font-bold text-[#101318] dark:border-white/10 dark:bg-[#181B22] dark:text-white"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={item.checked}
+                          onChange={(e) => item.set(e.target.checked)}
+                          className="h-4 w-4 accent-[#E60066]"
+                        />
+                        <span>{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </details>
+
               <input
                 type="url"
                 dir="ltr"
                 value={epAlertImageUrl}
                 onChange={(e) => setEpAlertImageUrl(e.target.value)}
                 placeholder="رابط صورة الأنمي (URL)"
-                className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                className="min-h-[44px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-base sm:text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
               />
             </div>
           )}

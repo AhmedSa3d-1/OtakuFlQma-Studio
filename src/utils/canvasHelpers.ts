@@ -532,10 +532,47 @@ export function drawStudioFooter(
     handle?: string;
     platforms?: string[];
     tagline?: string;
+    accentHex?: string;
+    variant?: 'classic' | 'compact';
     style?: Partial<StudioStyleConfig>;
   }
 ): void {
   if (options?.style?.showFooter === false) return;
+
+  const handleStr = (options?.handle || '@OtakuFlQma').trim() || '@OtakuFlQma';
+  const platforms =
+    options?.platforms && options.platforms.length > 0
+      ? options.platforms
+      : ['Facebook', 'Instagram', 'Threads'];
+
+  if (options?.variant === 'compact') {
+    const y = height - 40;
+    const accent = options.accentHex || options?.style?.accentHex || '#E60066';
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(56, y - 28);
+    ctx.lineTo(width - 56, y - 28);
+    ctx.stroke();
+
+    ctx.fillStyle = accent;
+    drawRoundedRect(ctx, width / 2 - 44, y - 30, 88, 3.5, 2);
+    ctx.fill();
+
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 17px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    fillTextCenteredExact(
+      ctx,
+      isolateLtr(`${handleStr}   ·   ${platforms.join('  ·  ')}`),
+      width / 2,
+      y + 2,
+      width - 112
+    );
+    ctx.restore();
+    return;
+  }
 
   const fontFamily = getDisplayFontForPreset(options?.style?.fontPreset);
   const footerDividerY = height - 108;
@@ -545,12 +582,6 @@ export function drawStudioFooter(
   divGrad.addColorStop(1, 'rgba(212, 175, 55, 0)');
   ctx.fillStyle = divGrad;
   ctx.fillRect(72, footerDividerY, width - 144, 1.5);
-
-  const handleStr = (options?.handle || '@OtakuFlQma').trim() || '@OtakuFlQma';
-  const platforms =
-    options?.platforms && options.platforms.length > 0
-      ? options.platforms
-      : ['Facebook', 'Instagram', 'Threads'];
 
   ctx.textBaseline = 'middle';
   ctx.font = `700 21px ${STUDIO_MONO_FONT_FAMILY}`;
