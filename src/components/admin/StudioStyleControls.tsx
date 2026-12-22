@@ -163,7 +163,7 @@ export function StudioStyleControls({
         <div
           role="tablist"
           aria-label="أقسام التحكم في الاستوديو"
-          className="flex flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-[#101318]/10 bg-[#F2F4F8] p-1 md:grid md:grid-cols-3 md:overflow-visible dark:border-white/10 dark:bg-[#101318]"
+          className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-[#101318]/10 bg-[#F2F4F8] p-1 md:grid md:grid-cols-3 md:overflow-visible dark:border-white/10 dark:bg-[#101318]"
         >
           {CONTROL_TABS.map(({ id, label, Icon }) => {
             const active = currentTab === id;
@@ -233,21 +233,21 @@ export function StudioStyleControls({
           </div>
 
           <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[#101318] dark:text-[#E5E3DE]">
-            <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-1.5">
+            <label className="inline-flex min-h-[44px] md:min-h-0 cursor-pointer items-center gap-2 md:gap-1.5">
               <input
                 type="checkbox"
                 checked={style.showLogo}
                 onChange={(e) => onStyleChange({ ...style, showLogo: e.target.checked })}
-                className="h-4 w-4 md:h-auto md:w-auto"
+                className="h-5 w-5 md:h-auto md:w-auto"
               />
               <span>إظهار الشعار</span>
             </label>
-            <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-1.5">
+            <label className="inline-flex min-h-[44px] md:min-h-0 cursor-pointer items-center gap-2 md:gap-1.5">
               <input
                 type="checkbox"
                 checked={style.showFooter}
                 onChange={(e) => onStyleChange({ ...style, showFooter: e.target.checked })}
-                className="h-4 w-4 md:h-auto md:w-auto"
+                className="h-5 w-5 md:h-auto md:w-auto"
               />
               <span>الشريط السفلي</span>
             </label>
@@ -366,46 +366,46 @@ export function StudioStyleControls({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
               <span className="mb-1 block">لون التمييز</span>
-              <div className="flex items-center gap-1.5 rounded-lg border border-[#101318]/12 bg-white px-2 py-1 dark:border-white/12 dark:bg-[#181B22]">
+              <div className="flex min-h-[44px] md:min-h-0 items-center gap-2 md:gap-1.5 rounded-lg border border-[#101318]/12 bg-white px-2.5 md:px-2 py-1.5 md:py-1 dark:border-white/12 dark:bg-[#181B22]">
                 <input
                   type="color"
                   value={style.accentHex}
                   onChange={(e) =>
                     onStyleChange({ ...style, theme: 'custom', accentHex: e.target.value })
                   }
-                  className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
+                  className="h-7 w-7 md:h-6 md:w-6 cursor-pointer border-0 bg-transparent p-0"
                 />
-                <span className="font-mono-nums text-[10px] uppercase">{style.accentHex}</span>
+                <span className="font-mono-nums text-xs md:text-[10px] uppercase">{style.accentHex}</span>
               </div>
             </label>
 
             <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
               <span className="mb-1 block">بداية الخلفية</span>
-              <div className="flex items-center gap-1.5 rounded-lg border border-[#101318]/12 bg-white px-2 py-1 dark:border-white/12 dark:bg-[#181B22]">
+              <div className="flex min-h-[44px] md:min-h-0 items-center gap-2 md:gap-1.5 rounded-lg border border-[#101318]/12 bg-white px-2.5 md:px-2 py-1.5 md:py-1 dark:border-white/12 dark:bg-[#181B22]">
                 <input
                   type="color"
                   value={style.customBgStart}
                   onChange={(e) =>
                     onStyleChange({ ...style, theme: 'custom', customBgStart: e.target.value })
                   }
-                  className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
+                  className="h-7 w-7 md:h-6 md:w-6 cursor-pointer border-0 bg-transparent p-0"
                 />
-                <span className="font-mono-nums text-[10px] uppercase">{style.customBgStart}</span>
+                <span className="font-mono-nums text-xs md:text-[10px] uppercase">{style.customBgStart}</span>
               </div>
             </label>
 
             <label className="block text-[11px] font-bold text-[#101318] dark:text-white">
               <span className="mb-1 block">نهاية الخلفية</span>
-              <div className="flex items-center gap-1.5 rounded-lg border border-[#101318]/12 bg-white px-2 py-1 dark:border-white/12 dark:bg-[#181B22]">
+              <div className="flex min-h-[44px] md:min-h-0 items-center gap-2 md:gap-1.5 rounded-lg border border-[#101318]/12 bg-white px-2.5 md:px-2 py-1.5 md:py-1 dark:border-white/12 dark:bg-[#181B22]">
                 <input
                   type="color"
                   value={style.customBgEnd}
                   onChange={(e) =>
                     onStyleChange({ ...style, theme: 'custom', customBgEnd: e.target.value })
                   }
-                  className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
+                  className="h-7 w-7 md:h-6 md:w-6 cursor-pointer border-0 bg-transparent p-0"
                 />
-                <span className="font-mono-nums text-[10px] uppercase">{style.customBgEnd}</span>
+                <span className="font-mono-nums text-xs md:text-[10px] uppercase">{style.customBgEnd}</span>
               </div>
             </label>
           </div>
@@ -577,20 +577,20 @@ export function StudioStyleControls({
               <span className="text-[11px] font-bold text-[#101318] dark:text-white">
                 تحريك وتكبير الصورة داخل الإطار
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  onStyleChange({
-                    ...style,
-                    imageZoom: 1,
-                    imageOffsetX: 0,
-                    imageOffsetY: 0,
-                  })
-                }
-                className="text-[10px] font-bold text-[#E60066] hover:underline"
-              >
-                ضبط تلقائي
-              </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onStyleChange({
+                      ...style,
+                      imageZoom: 1,
+                      imageOffsetX: 0,
+                      imageOffsetY: 0,
+                    })
+                  }
+                  className="inline-flex min-h-[36px] md:min-h-0 items-center rounded-md px-2 py-1 md:p-0 text-[11px] md:text-[10px] font-bold text-[#E60066] hover:underline"
+                >
+                  ضبط تلقائي
+                </button>
             </div>
             <div>
               <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold text-[#434956] dark:text-[#BEBBB5]">
@@ -716,21 +716,21 @@ export function StudioStyleControls({
           {/* Toggles + Reset */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-semibold">
             <div className="flex flex-wrap items-center gap-4">
-              <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-1.5">
+              <label className="inline-flex min-h-[44px] md:min-h-0 cursor-pointer items-center gap-2 md:gap-1.5">
                 <input
                   type="checkbox"
                   checked={style.showLogo}
                   onChange={(e) => onStyleChange({ ...style, showLogo: e.target.checked })}
-                  className="h-4 w-4 md:h-auto md:w-auto"
+                  className="h-5 w-5 md:h-auto md:w-auto"
                 />
                 <span>إظهار الشعار</span>
               </label>
-              <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-1.5">
+              <label className="inline-flex min-h-[44px] md:min-h-0 cursor-pointer items-center gap-2 md:gap-1.5">
                 <input
                   type="checkbox"
                   checked={style.showFooter}
                   onChange={(e) => onStyleChange({ ...style, showFooter: e.target.checked })}
-                  className="h-4 w-4 md:h-auto md:w-auto"
+                  className="h-5 w-5 md:h-auto md:w-auto"
                 />
                 <span>الشريط السفلي</span>
               </label>
@@ -739,9 +739,9 @@ export function StudioStyleControls({
             <button
               type="button"
               onClick={() => onStyleChange({ ...DEFAULT_STUDIO_STYLE })}
-              className="inline-flex min-h-[40px] md:min-h-0 items-center gap-1 rounded-md border border-[#101318]/15 bg-white px-2.5 py-1.5 md:py-1 text-[11px] font-bold text-[#4B5563] hover:text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5] dark:hover:text-white"
+              className="inline-flex min-h-[42px] md:min-h-0 items-center gap-1 rounded-md border border-[#101318]/15 bg-white px-3 md:px-2.5 py-2 md:py-1 text-xs md:text-[11px] font-bold text-[#4B5563] hover:text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5] dark:hover:text-white"
             >
-              <RotateCcw className="h-3 w-3" />
+              <RotateCcw className="h-3.5 w-3.5 md:h-3 md:w-3" />
               <span>استعادة الافتراضي</span>
             </button>
           </div>

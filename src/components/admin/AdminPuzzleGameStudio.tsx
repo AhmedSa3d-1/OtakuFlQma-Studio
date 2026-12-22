@@ -3,27 +3,25 @@ import {
   ArrowUp,
   Brain,
   CalendarClock,
-  Check,
-  Copy,
+  Coins,
   Download,
   Eye,
+  Flame,
   FolderArchive,
   Globe,
   Grid3X3,
   HelpCircle,
   Image as ImageIcon,
-  Layers,
   ListOrdered,
+  Loader2,
   Maximize2,
   Minimize2,
-  Puzzle,
   Quote,
   RefreshCw,
+  Scale,
   Scan,
-  ScanSearch,
   Search,
   Shuffle,
-  Smile,
   Sparkles,
   SplitSquareHorizontal,
   Trophy,
@@ -34,11 +32,9 @@ import type {
   AnimeItem,
   EmojiHintType,
   ExtraPuzzleGameKind,
-  NewPuzzleGameKind,
   OddOneOutCriterion,
   QuickTriviaStyle,
   RankThreeMetric,
-  SilhouetteCropMode,
 } from '../../types/anime';
 import { getDisplayTitle, normalizeSearchText } from '../../utils/animeFilter';
 import {
@@ -48,15 +44,14 @@ import {
   buildQuickTriviaQuestion,
   renderPairedExtendedPuzzleCanvases,
   renderPairedPuzzleCanvases,
+  type BudgetSquadGameConfig,
   type ExtendedPuzzleGameConfig,
 } from '../../utils/puzzlePostRenderer';
 import {
   buildAutoClueBulletsForAnime,
   buildAutoTournamentWinners,
-  buildAutoTriviaForAnime,
   buildSocialCaptionForPuzzle,
   DEFAULT_STUDIO_STYLE,
-  pickSmartOddOneOutSet,
   redactTitleWordsFromSynopsis,
   SOCIAL_ASPECT_PRESETS,
   suggestEmojiCluesForAnime,
@@ -64,12 +59,10 @@ import {
   type PosterDistortionMode,
   type PuzzleRenderConfig,
   type PuzzleSlideRole,
-  type PuzzleTemplateKind,
   type SocialAspectPreset,
   type StudioStyleConfig,
   type ThisOrThatMatchup,
   type TournamentBracketSize,
-  type TriviaQuizMode,
 } from '../../utils/socialStudioTypes';
 import type { SeasonOption } from '../../utils/season';
 import { createZipBlob, triggerBlobDownload } from '../../utils/zipBuilder';
@@ -78,6 +71,14 @@ import { MultiPlatformCaptionBox } from './MultiPlatformCaptionBox';
 import { StudioStyleControls } from './StudioStyleControls';
 import { useStudioUndoHistory } from '../../hooks/useStudioUndoHistory';
 import { useStudioAnimeCatalog } from './useStudioAnimeCatalog';
+import {
+  buildAutoBudgetSquadPool,
+  buildHotTakeTrialForAnime,
+  buildProgressiveCluesForAnime,
+  fetchRandomAnimeQuote,
+  fetchRandomPerkVsCurseDilemma,
+  pickRandomItems,
+} from '../../utils/studioSmartFill';
 
 interface AdminPuzzleGameStudioProps {
   seasons: SeasonOption[];
@@ -87,17 +88,31 @@ interface AdminPuzzleGameStudioProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-type StudioPuzzleTab = PuzzleTemplateKind | NewPuzzleGameKind | ExtraPuzzleGameKind;
+type StudioPuzzleTab =
+  | 'poster_guess'
+  | 'clue_riddle'
+  | 'who_am_i_cards'
+  | 'odd_one_out_grid'
+  | 'quick_trivia'
+  | 'budget_squad'
+  | 'perk_vs_curse'
+  | 'hot_take_trial'
+  | 'rank_three'
+  | 'bingo_3x3'
+  | 'this_or_that'
+  | 'tournament_bracket';
 
-function isExtendedPuzzleTab(
+function isAlwaysExtendedTab(
   tab: StudioPuzzleTab
-): tab is NewPuzzleGameKind | ExtraPuzzleGameKind {
+): tab is 'odd_one_out_grid' | 'quick_trivia' | ExtraPuzzleGameKind {
   return (
-    tab === 'silhouette_crop' ||
-    tab === 'emoji_riddle' ||
     tab === 'odd_one_out_grid' ||
     tab === 'quick_trivia' ||
-    tab === 'rank_three'
+    tab === 'rank_three' ||
+    tab === 'budget_squad' ||
+    tab === 'perk_vs_curse' ||
+    tab === 'hot_take_trial' ||
+    tab === 'who_am_i_cards'
   );
 }
 
@@ -108,25 +123,19 @@ const RANK_METRIC_OPTIONS: Array<{ id: RankThreeMetric; label: string }> = [
   { id: 'custom', label: 'مخصص' },
 ];
 
-const PUZZLE_TABS: Array<{ id: StudioPuzzleTab; label: string; Icon: typeof Puzzle }> = [
-  { id: 'poster_guess', label: 'تخمين البوستر', Icon: ImageIcon },
-  { id: 'silhouette_crop', label: 'الظل / القص المكبّر', Icon: ScanSearch },
-  { id: 'emoji_riddle', label: 'خمن من الإيموجي', Icon: Smile },
-  { id: 'clue_riddle', label: 'لغز الرموز والقصة', Icon: HelpCircle },
-  { id: 'rank_three', label: 'ترتيب 3 أنميات', Icon: ListOrdered },
+const PUZZLE_TABS: Array<{ id: StudioPuzzleTab; label: string; Icon: typeof ImageIcon }> = [
+  { id: 'poster_guess', label: 'تخمين البوستر والظل', Icon: ImageIcon },
+  { id: 'clue_riddle', label: 'لغز الإيموجي والقصة', Icon: HelpCircle },
+  { id: 'who_am_i_cards', label: 'من أنا؟ 5 تلميحات', Icon: Brain },
   { id: 'odd_one_out_grid', label: 'اكتشف الدخيل', Icon: Search },
-  { id: 'odd_one_out', label: 'استخرج المختلف', Icon: Puzzle },
-  { id: 'quick_trivia', label: 'كويز سريع / اقتباس', Icon: Quote },
-  { id: 'trivia_quiz', label: 'كويز صح/خطأ واختيارات', Icon: Brain },
+  { id: 'quick_trivia', label: 'كويز وصح/خطأ واقتباس', Icon: Quote },
+  { id: 'budget_squad', label: 'كوّن فريقك بـ 15$', Icon: Coins },
+  { id: 'perk_vs_curse', label: 'تضغط الزر؟ ميزة × لعنة', Icon: Scale },
+  { id: 'hot_take_trial', label: 'محاكمة رأي أوتاكو', Icon: Flame },
+  { id: 'rank_three', label: 'ترتيب 3 أنميات', Icon: ListOrdered },
   { id: 'bingo_3x3', label: 'لوحة بينجو 3×3', Icon: Grid3X3 },
   { id: 'this_or_that', label: 'هذا أو ذاك', Icon: SplitSquareHorizontal },
   { id: 'tournament_bracket', label: 'بطولة خروج المغلوب', Icon: Trophy },
-];
-
-const SILHOUETTE_CROP_MODES: Array<{ id: SilhouetteCropMode; label: string }> = [
-  { id: 'silhouette', label: 'ظل غامض' },
-  { id: 'crop_zoom', label: 'قص مكبّر (Zoom)' },
-  { id: 'blur_shadow', label: 'تعتيم وضبابية' },
 ];
 
 const EMOJI_HINT_TYPES: Array<{ id: EmojiHintType; label: string }> = [
@@ -141,11 +150,12 @@ const ODD_CRITERION_OPTIONS: Array<{ id: OddOneOutCriterion; label: string }> = 
   { id: 'studio', label: 'نفس الاستوديو' },
   { id: 'genre', label: 'نفس التصنيف' },
   { id: 'year', label: 'نفس السنة' },
+  { id: 'custom', label: 'تحدي خاص' },
 ];
 
 const DISTORTION_MODES: Array<{ id: PosterDistortionMode; label: string }> = [
   { id: 'blur', label: 'تمويه ضبابي' },
-  { id: 'zoom_crop', label: 'تكبير جزء مقصوص' },
+  { id: 'zoom_crop', label: 'قص مكبّر (Zoom)' },
   { id: 'pixelate', label: 'مربعات بكسل' },
   { id: 'silhouette', label: 'ظل غامض' },
 ];
@@ -208,19 +218,14 @@ export function AdminPuzzleGameStudio({
   const [posterPrompt, setPosterPrompt] = useState('هل يمكنك تخمين اسم هذا الأنمي؟');
   const [showHintsOnQuestion, setShowHintsOnQuestion] = useState(true);
 
-  // Clue Riddle state
+  // Unified Clue + Emoji Riddle state
+  const [clueVariant, setClueVariant] = useState<'dossier' | 'emoji_focus'>('dossier');
   const [emojiInput, setEmojiInput] = useState('⚔️ 🔥 🪄 📺');
   const [clueBulletsInput, setClueBulletsInput] = useState('');
   const [redactedSynopsisInput, setRedactedSynopsisInput] = useState('');
   const [riddlePrompt, setRiddlePrompt] = useState('خمن الأنمي من الرموز والتلميحات!');
-
-  // Odd One Out state
-  const [oddIds, setOddIds] = useState<[number, number, number, number] | null>(null);
-  const [oddIndex, setOddIndex] = useState<0 | 1 | 2 | 3>(3);
-  const [oddPrompt, setOddPrompt] = useState('استخرج الأنمي المختلف بين الأربعة!');
-  const [oddHint, setOddHint] = useState('التلميح: قارن الاستوديو أو التصنيف!');
-  const [oddReason, setOddReason] = useState('');
-  const [oddShowTitles, setOddShowTitles] = useState(true);
+  const [emHintType, setEmHintType] = useState<EmojiHintType>('studio');
+  const [emCustomHint, setEmCustomHint] = useState('');
 
   // 3x3 Bingo state
   const [bingoIds, setBingoIds] = useState<number[]>([]);
@@ -245,33 +250,7 @@ export function AdminPuzzleGameStudio({
   const [bracketTitle, setBracketTitle] = useState('بطولة أنميات الموسم الكبرى');
   const [bracketSubtitle, setBracketSubtitle] = useState('من يتأهل للنهائي ويفوز باللقب؟');
 
-  // Trivia Quiz state
-  const [triviaMode, setTriviaMode] = useState<TriviaQuizMode>('mcq');
-  const [triviaAnimeId, setTriviaAnimeId] = useState<number | null>(null);
-  const [triviaShowPoster, setTriviaShowPoster] = useState(false);
-  const [triviaQuestion, setTriviaQuestion] = useState('ما هو الاستوديو المسؤول عن إنتاج هذا الأنمي؟');
-  const [triviaOptions, setTriviaOptions] = useState<string[]>([
-    'MAPPA',
-    'Ufotable',
-    'Madhouse',
-    'Wit Studio',
-  ]);
-  const [triviaCorrectIdx, setTriviaCorrectIdx] = useState(0);
-  const [triviaExplanation, setTriviaExplanation] = useState('إجابة موثّقة من قاعدة بيانات الأنمي.');
-
-  // New Game 1: Silhouette / Crop Zoom state
-  const [silMode, setSilMode] = useState<SilhouetteCropMode>('silhouette');
-  const [silPrompt, setSilPrompt] = useState('هل يمكنك التعرف على الأنمي من الظل أو اللقطة؟');
-  const [silShowHint, setSilShowHint] = useState(true);
-  const [silHintText, setSilHintText] = useState('');
-
-  // New Game 2: Emoji Riddle state
-  const [emRiddleEmojis, setEmRiddleEmojis] = useState('⚔️ 🔥 🛡️ 👑');
-  const [emHintType, setEmHintType] = useState<EmojiHintType>('studio');
-  const [emCustomHint, setEmCustomHint] = useState('');
-  const [emPrompt, setEmPrompt] = useState('ما هو الأنمي الذي تصفه هذه الإيموجي؟');
-
-  // New Game 3: Odd One Out Detective Grid state
+  // Unified Odd One Out Detective Grid state (Studio / Genre / Year / Custom)
   const [oddCrit, setOddCrit] = useState<OddOneOutCriterion>('studio');
   const [oddGridIds, setOddGridIds] = useState<[number, number, number, number] | null>(null);
   const [oddGridIndex, setOddGridIndex] = useState<0 | 1 | 2 | 3>(0);
@@ -280,7 +259,7 @@ export function AdminPuzzleGameStudio({
   const [oddGridReason, setOddGridReason] = useState('');
   const [oddGridShowTitles, setOddGridShowTitles] = useState(true);
 
-  // New Game 4: Quick Trivia / Quote Quiz state
+  // Unified Quiz state (MCQ / True-False / Quote)
   const [qtStyle, setQtStyle] = useState<QuickTriviaStyle>('trivia');
   const [qtAnimeId, setQtAnimeId] = useState<number | null>(null);
   const [qtShowPoster, setQtShowPoster] = useState(false);
@@ -304,12 +283,64 @@ export function AdminPuzzleGameStudio({
   const [rtShowMetric, setRtShowMetric] = useState(true);
   const [rtShowTitles, setRtShowTitles] = useState(true);
 
+  // New Creative Game 1: Budget Squad ($15 Draft)
+  const [budgetHeadline, setBudgetHeadline] = useState('كوّن أقوى قائمة مشاهدة بميزانية 15$ فقط!');
+  const [budgetTierIds, setBudgetTierIds] = useState<number[][]>([]);
+  const [budgetPickedSlots, setBudgetPickedSlots] = useState<Array<{ tierIndex: number; colIndex: number }>>([
+    { tierIndex: 0, colIndex: 0 },
+    { tierIndex: 1, colIndex: 1 },
+    { tierIndex: 2, colIndex: 0 },
+    { tierIndex: 3, colIndex: 2 },
+    { tierIndex: 4, colIndex: 1 },
+  ]);
+  const [budgetSynergyNote, setBudgetSynergyNote] = useState('');
+
+  // New Creative Game 2: Perk vs Curse ("Would you press the button?")
+  const [pvcAnimeId, setPvcAnimeId] = useState<number | null>(null);
+  const [pvcPromptTitle, setPvcPromptTitle] = useState('هل تضغط الزر؟ 🔴');
+  const [pvcPerk, setPvcPerk] = useState(
+    'تُمحى ذاكرتك تماماً لمشاهدة أنميك المفضل لأول مرة من جديد بنفس الانبهار!'
+  );
+  const [pvcCurse, setPvcCurse] = useState(
+    'لكنك ممنوع نهائياً من قراءة أي تقييمات أو نقاشات عن الحلقات لمدة سنة.'
+  );
+  const [pvcPressPct, setPvcPressPct] = useState(74);
+  const [pvcVerdict, setPvcVerdict] = useState(
+    'أغلبية الأوتاكو يضغطون فوراً! تجربة المشاهدة الأولى لا تُعوض بأي نقاش.'
+  );
+
+  // New Creative Game 3: Hot Take Trial (1..10 Meter)
+  const [httAnimeId, setHttAnimeId] = useState<number | null>(null);
+  const [httHotTake, setHttHotTake] = useState(
+    'الإخراج والتحريك في هذا الأنمي هو السبب الرئيسي لشهرته أكثر من عمق القصة نفسه!'
+  );
+  const [httMeterScore, setHttMeterScore] = useState(7);
+  const [httDefense, setHttDefense] = useState(
+    'المعارك البصرية والموسيقى ترفع التجربة لمستوى لا يُنسى في كل حلقة.'
+  );
+  const [httProsecution, setHttProsecution] = useState(
+    'الكتابة وبناء العالم والدوافع هما الأساس الحقيقي لتعلق الجمهور بالعمل.'
+  );
+  const [httVerdict, setHttVerdict] = useState('جدل مشتعل 7/10 🔥');
+
+  // New Creative Game 4: Who Am I? (5 Progressive Clues)
+  const [whoamiAnimeId, setWhoamiAnimeId] = useState<number | null>(null);
+  const [whoamiPrompt, setWhoamiPrompt] = useState('من أي تلميح ستكتشف اسم هذا الأنمي؟');
+  const [whoamiClues, setWhoamiClues] = useState<[string, string, string, string, string]>([
+    'صدر لأول مرة خلال السنوات الأخيرة كمسلسل تلفزيوني.',
+    'يتألف من 24 حلقة وحقق تقييماً جماهيرياً مرتفعاً.',
+    'من تصنيف الأكشن والفانتازيا والدراما.',
+    'من إنتاج أحد أشهر استوديوهات التحريك اليابانية.',
+    'عمل تصدر قوائم المشاهدة العالمية في موسمه.',
+  ]);
+
   // Preview output
   const [rendering, setRendering] = useState(false);
   const [zipExporting, setZipExporting] = useState(false);
   const [renderedPair, setRenderedPair] = useState<PairedPuzzleRenderResult | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const styleHistory = useStudioUndoHistory(style, setStyle, { limit: 25 });
+  const [smartFillLoading, setSmartFillLoading] = useState(false);
 
   const activeSeasonLabelAr =
     seasonMode === 'all' ? 'مختارات كل المواسم' : selectedSeason?.labelAr || seasonKey;
@@ -319,26 +350,6 @@ export function AdminPuzzleGameStudio({
     setClueBulletsInput(buildAutoClueBulletsForAnime(anime).join('\n'));
     setRedactedSynopsisInput(redactTitleWordsFromSynopsis(anime.arabicSynopsis, anime));
   }, []);
-
-  const applySmartOddOneOut = useCallback((pool: AnimeItem[]) => {
-    const suggestion = pickSmartOddOneOutSet(pool);
-    if (!suggestion) return;
-    setOddIds(suggestion.items.map((x) => x.id) as [number, number, number, number]);
-    setOddIndex(suggestion.oddIndex);
-    setOddHint(suggestion.hintText);
-    setOddReason(suggestion.answerReason);
-  }, []);
-
-  const applySmartTriviaForAnime = useCallback(
-    (anime: AnimeItem, mode: TriviaQuizMode, pool: AnimeItem[]) => {
-      const suggestion = buildAutoTriviaForAnime(anime, mode, pool);
-      setTriviaQuestion(suggestion.question);
-      setTriviaOptions(suggestion.options);
-      setTriviaCorrectIdx(suggestion.correctIndex);
-      setTriviaExplanation(suggestion.explanation);
-    },
-    []
-  );
 
   const setupTournamentFromPool = useCallback(
     (pool: AnimeItem[], size: TournamentBracketSize, shuffle = false) => {
@@ -361,6 +372,7 @@ export function AdminPuzzleGameStudio({
   );
 
   const applySmartOddGrid = useCallback((pool: AnimeItem[], crit: OddOneOutCriterion) => {
+    if (crit === 'custom') return;
     const res = buildOddOneOutByCriterion(pool, crit);
     if (!res) return;
     setOddGridIds(res.items.map((x) => x.id) as [number, number, number, number]);
@@ -391,19 +403,50 @@ export function AdminPuzzleGameStudio({
     setRtNote(res.answerNote);
   }, []);
 
+  const applySmartBudgetSquad = useCallback((pool: AnimeItem[]) => {
+    const setup = buildAutoBudgetSquadPool(pool);
+    if (!setup) return;
+    setBudgetHeadline(setup.headline);
+    setBudgetTierIds(setup.tiers.map((t) => t.items.map((it) => it.id)));
+    setBudgetPickedSlots(setup.pickedSlots);
+    setBudgetSynergyNote(setup.synergyNote);
+  }, []);
+
+  const applySmartHotTakeForAnime = useCallback((anime: AnimeItem) => {
+    const trial = buildHotTakeTrialForAnime(anime);
+    setHttAnimeId(anime.id);
+    setHttHotTake(trial.hotTake);
+    setHttMeterScore(trial.meterScore);
+    setHttDefense(trial.defenseNote);
+    setHttProsecution(trial.prosecutionNote);
+    setHttVerdict(trial.verdictLabel);
+  }, []);
+
+  const applySmartWhoAmIForAnime = useCallback((anime: AnimeItem) => {
+    setWhoamiAnimeId(anime.id);
+    setWhoamiClues(buildProgressiveCluesForAnime(anime));
+  }, []);
+
   useEffect(() => {
     if (items.length === 0) return;
     const first = items[0];
     setTargetAnimeId((prev) => (prev && itemMap.has(prev) ? prev : first.id));
-    setTriviaAnimeId((prev) => (prev && itemMap.has(prev) ? prev : first.id));
     setQtAnimeId((prev) => (prev && itemMap.has(prev) ? prev : first.id));
+    setPvcAnimeId((prev) => (prev && itemMap.has(prev) ? prev : first.id));
     applyClueDefaultsForAnime(first);
-    setEmRiddleEmojis(suggestEmojiCluesForAnime(first).slice(0, 5).join(' '));
-    applySmartOddOneOut(items);
-    applySmartOddGrid(items, oddCrit);
+    applySmartOddGrid(items, oddCrit === 'custom' ? 'studio' : oddCrit);
     applySmartRankThree(items, rtMetric);
-    applySmartTriviaForAnime(first, triviaMode, items);
     applySmartQuickTrivia(first, qtStyle, items);
+    applySmartBudgetSquad(items);
+    applySmartHotTakeForAnime(items[Math.min(1, items.length - 1)] ?? first);
+    applySmartWhoAmIForAnime(items[Math.min(2, items.length - 1)] ?? first);
+    const pvcInit = fetchRandomPerkVsCurseDilemma(items);
+    if (pvcInit.matchedAnime) setPvcAnimeId(pvcInit.matchedAnime.id);
+    setPvcPerk(pvcInit.perkText);
+    setPvcCurse(pvcInit.curseText);
+    setPvcPressPct(pvcInit.pressPct);
+    setPvcVerdict(pvcInit.verdictNote);
+
     setBingoIds((prev) => {
       const valid = prev.filter((id) => itemMap.has(id));
       return valid.length === 9 ? valid : items.slice(0, 9).map((i) => i.id);
@@ -426,14 +469,24 @@ export function AdminPuzzleGameStudio({
     [targetAnimeId, itemMap, items]
   );
 
-  const triviaAnime = useMemo(
-    () => (triviaAnimeId ? itemMap.get(triviaAnimeId) ?? items[0] : items[0]) ?? null,
-    [triviaAnimeId, itemMap, items]
-  );
-
   const qtAnime = useMemo(
     () => (qtAnimeId ? itemMap.get(qtAnimeId) ?? items[0] : items[0]) ?? null,
     [qtAnimeId, itemMap, items]
+  );
+
+  const pvcAnime = useMemo(
+    () => (pvcAnimeId ? itemMap.get(pvcAnimeId) ?? items[0] : items[0]) ?? null,
+    [pvcAnimeId, itemMap, items]
+  );
+
+  const httAnime = useMemo(
+    () => (httAnimeId ? itemMap.get(httAnimeId) ?? items[0] : items[0]) ?? null,
+    [httAnimeId, itemMap, items]
+  );
+
+  const whoamiAnime = useMemo(
+    () => (whoamiAnimeId ? itemMap.get(whoamiAnimeId) ?? items[0] : items[0]) ?? null,
+    [whoamiAnimeId, itemMap, items]
   );
 
   const filteredSearchItems = useMemo(() => {
@@ -488,7 +541,7 @@ export function AdminPuzzleGameStudio({
         };
       }
 
-      if (puzzleTab === 'clue_riddle') {
+      if (puzzleTab === 'clue_riddle' && clueVariant === 'dossier') {
         if (!targetAnime) return null;
         const emojis = emojiInput
           .split(/\s+/)
@@ -508,26 +561,6 @@ export function AdminPuzzleGameStudio({
           redactedSynopsis: redactedSynopsisInput,
           difficultyLabel,
           promptQuestion: riddlePrompt,
-          seasonLabelAr: activeSeasonLabelAr,
-          aspect: targetAspect,
-          theme: style.theme,
-          style,
-          brand,
-        };
-      }
-
-      if (puzzleTab === 'odd_one_out') {
-        if (!oddIds) return null;
-        const resolved = oddIds.map((id) => itemMap.get(id)).filter((x): x is AnimeItem => Boolean(x));
-        if (resolved.length < 4) return null;
-        return {
-          kind: 'odd_one_out',
-          items: resolved.slice(0, 4) as [AnimeItem, AnimeItem, AnimeItem, AnimeItem],
-          oddIndex,
-          promptQuestion: oddPrompt,
-          hintText: oddHint,
-          answerReason: oddReason || 'تم اختيار هذا العمل كمختلف عن المجموعة.',
-          showTitlesOnQuestion: oddShowTitles,
           seasonLabelAr: activeSeasonLabelAr,
           aspect: targetAspect,
           theme: style.theme,
@@ -577,29 +610,6 @@ export function AdminPuzzleGameStudio({
         };
       }
 
-      if (puzzleTab === 'trivia_quiz') {
-        const normalizedOpts =
-          triviaMode === 'true_false'
-            ? [triviaOptions[0] || 'صح ✓', triviaOptions[1] || 'خطأ ✕']
-            : triviaOptions.slice(0, 4);
-        return {
-          kind: 'trivia_quiz',
-          mode: triviaMode,
-          anime: triviaAnime,
-          showPosterOnQuestion: triviaShowPoster,
-          question: triviaQuestion,
-          options: normalizedOpts,
-          correctIndex: Math.min(triviaCorrectIdx, normalizedOpts.length - 1),
-          explanation: triviaExplanation,
-          difficultyLabel,
-          seasonLabelAr: activeSeasonLabelAr,
-          aspect: targetAspect,
-          theme: style.theme,
-          style,
-          brand,
-        };
-      }
-
       // this_or_that
       const matchups: ThisOrThatMatchup[] = matchupIds
         .map((m): ThisOrThatMatchup | null => {
@@ -626,6 +636,7 @@ export function AdminPuzzleGameStudio({
       customLogoUrl,
       socialHandle,
       puzzleTab,
+      clueVariant,
       targetAnime,
       distortionMode,
       intensity,
@@ -640,14 +651,8 @@ export function AdminPuzzleGameStudio({
       clueBulletsInput,
       redactedSynopsisInput,
       riddlePrompt,
-      oddIds,
-      itemMap,
-      oddIndex,
-      oddPrompt,
-      oddHint,
-      oddReason,
-      oddShowTitles,
       bingoIds,
+      itemMap,
       bingoTitle,
       bingoSubtitle,
       bingoShowTitles,
@@ -661,18 +666,14 @@ export function AdminPuzzleGameStudio({
       championSlot,
       bracketTitle,
       bracketSubtitle,
-      triviaMode,
-      triviaAnime,
-      triviaShowPoster,
-      triviaQuestion,
-      triviaOptions,
-      triviaCorrectIdx,
-      triviaExplanation,
       matchupIds,
       totTitle,
       totSubtitle,
     ]
   );
+
+  const usesExtendedRenderer =
+    isAlwaysExtendedTab(puzzleTab) || (puzzleTab === 'clue_riddle' && clueVariant === 'emoji_focus');
 
   const buildExtendedPuzzleConfig = useCallback(
     (targetAspect: SocialAspectPreset): ExtendedPuzzleGameConfig | null => {
@@ -682,30 +683,9 @@ export function AdminPuzzleGameStudio({
         socialPlatforms: ['Facebook', 'Instagram', 'Threads'],
       };
 
-      if (puzzleTab === 'silhouette_crop') {
+      if (puzzleTab === 'clue_riddle' && clueVariant === 'emoji_focus') {
         if (!targetAnime) return null;
-        return {
-          kind: 'silhouette_crop',
-          anime: targetAnime,
-          mode: silMode,
-          intensity,
-          cropAnchorX,
-          cropAnchorY,
-          difficultyLabel,
-          promptQuestion: silPrompt,
-          showHintOnQuestion: silShowHint,
-          hintText: silHintText,
-          seasonLabelAr: activeSeasonLabelAr,
-          aspect: targetAspect,
-          theme: style.theme,
-          style,
-          brand,
-        };
-      }
-
-      if (puzzleTab === 'emoji_riddle') {
-        if (!targetAnime) return null;
-        const parsedEmojis = emRiddleEmojis
+        const parsedEmojis = emojiInput
           .split(/\s+/)
           .map((e) => e.trim())
           .filter(Boolean)
@@ -716,7 +696,7 @@ export function AdminPuzzleGameStudio({
           emojis: parsedEmojis.length >= 3 ? parsedEmojis : ['⚔️', '🔥', '📺'],
           hintType: emHintType,
           customHint: emCustomHint,
-          promptQuestion: emPrompt,
+          promptQuestion: riddlePrompt,
           difficultyLabel,
           seasonLabelAr: activeSeasonLabelAr,
           aspect: targetAspect,
@@ -788,27 +768,100 @@ export function AdminPuzzleGameStudio({
         };
       }
 
+      if (puzzleTab === 'budget_squad') {
+        if (items.length === 0) return null;
+        const tiers = [5, 4, 3, 2, 1].map((price, tIdx) => {
+          const rowIds = budgetTierIds[tIdx] ?? [];
+          const resolved: AnimeItem[] = [0, 1, 2].map((cIdx) => {
+            const id = rowIds[cIdx];
+            return (id ? itemMap.get(id) : undefined) ?? items[(tIdx * 3 + cIdx) % items.length];
+          });
+          return {
+            price,
+            items: resolved as [AnimeItem, AnimeItem, AnimeItem],
+          };
+        }) as BudgetSquadGameConfig['tiers'];
+
+        return {
+          kind: 'budget_squad',
+          headline: budgetHeadline,
+          budgetTotal: 15,
+          tiers,
+          pickedSlots: budgetPickedSlots,
+          synergyNote: budgetSynergyNote,
+          seasonLabelAr: activeSeasonLabelAr,
+          aspect: targetAspect,
+          theme: style.theme,
+          style,
+          brand,
+        };
+      }
+
+      if (puzzleTab === 'perk_vs_curse') {
+        return {
+          kind: 'perk_vs_curse',
+          anime: pvcAnime,
+          promptTitle: pvcPromptTitle,
+          perkText: pvcPerk,
+          curseText: pvcCurse,
+          pressPct: pvcPressPct,
+          verdictNote: pvcVerdict,
+          seasonLabelAr: activeSeasonLabelAr,
+          aspect: targetAspect,
+          theme: style.theme,
+          style,
+          brand,
+        };
+      }
+
+      if (puzzleTab === 'hot_take_trial') {
+        if (!httAnime) return null;
+        return {
+          kind: 'hot_take_trial',
+          anime: httAnime,
+          hotTake: httHotTake,
+          meterScore: httMeterScore,
+          defenseNote: httDefense,
+          prosecutionNote: httProsecution,
+          verdictLabel: httVerdict,
+          seasonLabelAr: activeSeasonLabelAr,
+          aspect: targetAspect,
+          theme: style.theme,
+          style,
+          brand,
+        };
+      }
+
+      if (puzzleTab === 'who_am_i_cards') {
+        if (!whoamiAnime) return null;
+        return {
+          kind: 'who_am_i_cards',
+          anime: whoamiAnime,
+          clues: whoamiClues,
+          promptQuestion: whoamiPrompt,
+          seasonLabelAr: activeSeasonLabelAr,
+          aspect: targetAspect,
+          theme: style.theme,
+          style,
+          brand,
+        };
+      }
+
       return null;
     },
     [
       customLogoUrl,
       socialHandle,
       puzzleTab,
+      clueVariant,
       targetAnime,
-      silMode,
-      intensity,
-      cropAnchorX,
-      cropAnchorY,
-      difficultyLabel,
-      silPrompt,
-      silShowHint,
-      silHintText,
-      activeSeasonLabelAr,
-      style,
-      emRiddleEmojis,
+      emojiInput,
       emHintType,
       emCustomHint,
-      emPrompt,
+      riddlePrompt,
+      difficultyLabel,
+      activeSeasonLabelAr,
+      style,
       oddGridIds,
       itemMap,
       oddCrit,
@@ -832,13 +885,33 @@ export function AdminPuzzleGameStudio({
       rtNote,
       rtShowMetric,
       rtShowTitles,
+      items,
+      budgetTierIds,
+      budgetHeadline,
+      budgetPickedSlots,
+      budgetSynergyNote,
+      pvcAnime,
+      pvcPromptTitle,
+      pvcPerk,
+      pvcCurse,
+      pvcPressPct,
+      pvcVerdict,
+      httAnime,
+      httHotTake,
+      httMeterScore,
+      httDefense,
+      httProsecution,
+      httVerdict,
+      whoamiAnime,
+      whoamiClues,
+      whoamiPrompt,
     ]
   );
 
   const handleGeneratePair = useCallback(async () => {
     setRendering(true);
     try {
-      if (isExtendedPuzzleTab(puzzleTab)) {
+      if (usesExtendedRenderer) {
         const extCfg = buildExtendedPuzzleConfig(aspect);
         if (!extCfg) return;
         const pair = await renderPairedExtendedPuzzleCanvases(extCfg);
@@ -854,7 +927,7 @@ export function AdminPuzzleGameStudio({
     } finally {
       setRendering(false);
     }
-  }, [aspect, puzzleTab, buildExtendedPuzzleConfig, buildPuzzleConfig, onToast]);
+  }, [aspect, usesExtendedRenderer, buildExtendedPuzzleConfig, buildPuzzleConfig, onToast]);
 
   useEffect(() => {
     if (loadingSeason || items.length === 0) return;
@@ -865,7 +938,7 @@ export function AdminPuzzleGameStudio({
   }, [loadingSeason, items.length, handleGeneratePair]);
 
   const captionText = useMemo(() => {
-    if (isExtendedPuzzleTab(puzzleTab)) {
+    if (usesExtendedRenderer) {
       const extCfg = buildExtendedPuzzleConfig(aspect);
       if (!extCfg) return '';
       return buildCaptionForExtendedPuzzle(extCfg, socialHandle);
@@ -873,14 +946,13 @@ export function AdminPuzzleGameStudio({
     const cfg = buildPuzzleConfig(aspect);
     if (!cfg) return '';
     return buildSocialCaptionForPuzzle(cfg, socialHandle);
-  }, [puzzleTab, buildExtendedPuzzleConfig, buildPuzzleConfig, aspect, socialHandle]);
+  }, [usesExtendedRenderer, buildExtendedPuzzleConfig, buildPuzzleConfig, aspect, socialHandle]);
 
   const handleRandomTargetAnime = () => {
     if (items.length === 0) return;
     const pick = items[Math.floor(Math.random() * Math.min(items.length, 36))];
     setTargetAnimeId(pick.id);
     applyClueDefaultsForAnime(pick);
-    setEmRiddleEmojis(suggestEmojiCluesForAnime(pick).slice(0, 5).join(' '));
   };
 
   const handleDownloadSlide = (role: PuzzleSlideRole) => {
@@ -914,7 +986,7 @@ export function AdminPuzzleGameStudio({
       const presets: SocialAspectPreset[] = ['portrait_4x5', 'story_9x16', 'square_1x1'];
       const entries: Array<{ name: string; data: Blob | string }> = [];
       for (const p of presets) {
-        if (isExtendedPuzzleTab(puzzleTab)) {
+        if (usesExtendedRenderer) {
           const extCfg = buildExtendedPuzzleConfig(p);
           if (!extCfg) continue;
           const pair = await renderPairedExtendedPuzzleCanvases(extCfg);
@@ -1049,29 +1121,348 @@ export function AdminPuzzleGameStudio({
     onToast('success', `تم تطبيق تنسيق "${preset.name}".`);
   };
 
+  const smartFillPuzzleMeta = useMemo((): {
+    label: string;
+    subtitle: string;
+  } => {
+    switch (puzzleTab) {
+      case 'poster_guess':
+        return {
+          label: 'توليد تحدي بوستر أو ظل عشوائي',
+          subtitle: 'ينتقي أنمي مع نمط إخفاء (تمويه، قص مكبّر، بكسل، أو ظل) وزاوية جاهزة.',
+        };
+      case 'clue_riddle':
+        return {
+          label:
+            clueVariant === 'emoji_focus'
+              ? 'توليد لغز إيموجي عشوائي'
+              : 'توليد لغز تلميحات وقصة عشوائي',
+          subtitle:
+            clueVariant === 'emoji_focus'
+              ? 'يولّد 3–5 رموز تعبيرية مع تلميح الاستوديو أو السنة أو التصنيف.'
+              : 'ينتقي أنمي بملخص عربي ويجهّز التلميحات والملخص المشطوب.',
+        };
+      case 'who_am_i_cards':
+        return {
+          label: 'توليد 5 بطاقات تلميح تنازلية',
+          subtitle: 'ينشئ 5 أدلة متدرجة من الأصعب (5 نقاط) حتى الأسهل (نقطة واحدة).',
+        };
+      case 'odd_one_out_grid':
+        return {
+          label: 'توليد لغز الدخيل الذكي (2×2)',
+          subtitle: 'يركّب 3 أعمال مشتركة + أنمي دخيل مع شرح سبب الاختلاف تلقائياً.',
+        };
+      case 'quick_trivia':
+        return {
+          label:
+            qtStyle === 'quote'
+              ? 'جلب اقتباس حقيقي وتوليد خيارات الاختبار'
+              : qtStyle === 'true_false'
+                ? 'توليد تحدي صح أم خطأ عشوائي'
+                : 'توليد سؤال كويز سريع من قاعدة البيانات',
+          subtitle:
+            qtStyle === 'quote'
+              ? 'يجلب اقتباساً عشوائياً ويترجمه ويكوّن 4 خيارات جاهزة للإجابة.'
+              : qtStyle === 'true_false'
+                ? 'يصيغ عبارة حقيقية أو خادعة عن الأنمي ببطاقتي ✓ و ✕.'
+                : 'يصيغ سؤال اختيارات سريعة تلقائياً حول أنمي عشوائي.',
+        };
+      case 'budget_squad':
+        return {
+          label: 'توليد لوحة ميزانية 15$ وتشكيلة جاهزة',
+          subtitle: 'يوزّع 15 أنمي على 5 فئات أسعار ($5 ← $1) ويقترح تشكيلة في الميزانية.',
+        };
+      case 'perk_vs_curse':
+        return {
+          label: 'سحب معضلة ميزة × لعنة جديدة',
+          subtitle: 'يجلب معضلة أوتاكو مشوقة من بنك المعضلات مع نسبة التصويت والحكم.',
+        };
+      case 'hot_take_trial':
+        return {
+          label: 'توليد قضية محاكمة رأي ساخن',
+          subtitle: 'يصيغ رأياً جدلياً لعمل عشوائي مع حجتي الدفاع والادعاء ومقياس الإدانة.',
+        };
+      case 'rank_three':
+        return {
+          label: 'توليد تحدي ترتيب 3 أنميات جديد',
+          subtitle: 'يختار 3 أعمال عشوائية مع الترتيب الصحيح حسب التقييم أو الشعبية أو السنة.',
+        };
+      case 'bingo_3x3':
+        return {
+          label: 'تعبئة شبكة بينجو 3×3 عشوائية',
+          subtitle: 'يملأ 9 مربعات بأنميات متنوعة ويحدد 3 اختيارات مميزة.',
+        };
+      case 'this_or_that':
+        return {
+          label: 'توليد 4 مواجهات هذا أم ذاك جديدة',
+          subtitle: 'ينشئ 4 ثنائيات متنافسة بأسماء عشوائية سريعة.',
+        };
+      case 'tournament_bracket':
+        return {
+          label: `سحب قرعة بطولة (${bracketSize} أنميات) عشوائياً`,
+          subtitle: 'يعيد توزيع المواجهات وتحديد الفائزين في الشجرة تلقائياً.',
+        };
+      default:
+        return {
+          label: 'توليد لغز عشوائي ذكي',
+          subtitle: 'تعبئة تلقائية مناسبة لنمط اللعبة الحالي.',
+        };
+    }
+  }, [puzzleTab, clueVariant, qtStyle, bracketSize]);
+
+  const handleSmartFillPuzzle = useCallback(async () => {
+    if (items.length === 0) return;
+    setSmartFillLoading(true);
+    try {
+      const topPool = items.slice(0, Math.min(items.length, 48));
+
+      if (puzzleTab === 'poster_guess') {
+        const picked = pickRandomItems(topPool, 1, (x) => x.id === targetAnimeId)[0] ?? topPool[0];
+        if (picked) {
+          const modes: PosterDistortionMode[] = ['blur', 'zoom_crop', 'pixelate', 'silhouette'];
+          const nextMode = modes[Math.floor(Math.random() * modes.length)];
+          setTargetAnimeId(picked.id);
+          setDistortionMode(nextMode);
+          setIntensity(nextMode === 'silhouette' ? 88 : nextMode === 'zoom_crop' ? 76 : 62);
+          setCropAnchorX(Number((0.35 + Math.random() * 0.3).toFixed(2)));
+          setCropAnchorY(Number((0.2 + Math.random() * 0.3).toFixed(2)));
+          applyClueDefaultsForAnime(picked);
+          onToast('success', `تم توليد لغز بوستر لـ "${getDisplayTitle(picked).primary}".`);
+        }
+        return;
+      }
+
+      if (puzzleTab === 'clue_riddle') {
+        const withSynopsis = topPool.filter((x) => Boolean(x.arabicSynopsis?.trim()));
+        const candidatePool =
+          clueVariant === 'dossier' && withSynopsis.length > 1 ? withSynopsis : topPool;
+        const picked = pickRandomItems(candidatePool, 1, (x) => x.id === targetAnimeId)[0] ?? topPool[0];
+        if (picked) {
+          setTargetAnimeId(picked.id);
+          applyClueDefaultsForAnime(picked);
+          if (clueVariant === 'emoji_focus') {
+            const hints: EmojiHintType[] = ['studio', 'year', 'genre'];
+            setEmHintType(hints[Math.floor(Math.random() * hints.length)]);
+          }
+          onToast('success', `تم توليد لغز التلميحات لـ "${getDisplayTitle(picked).primary}".`);
+        }
+        return;
+      }
+
+      if (puzzleTab === 'who_am_i_cards') {
+        const picked = pickRandomItems(topPool, 1, (x) => x.id === whoamiAnimeId)[0] ?? topPool[0];
+        if (picked) {
+          applySmartWhoAmIForAnime(picked);
+          onToast('success', `تم توليد بطاقات "من أنا؟" لـ "${getDisplayTitle(picked).primary}".`);
+        }
+        return;
+      }
+
+      if (puzzleTab === 'rank_three') {
+        const metrics: RankThreeMetric[] = ['score', 'popularity', 'year'];
+        const nextMetric = metrics[(metrics.indexOf(rtMetric) + 1) % metrics.length];
+        setRtMetric(nextMetric);
+        const shuffledPool = pickRandomItems(topPool, Math.min(topPool.length, 24));
+        applySmartRankThree(shuffledPool, nextMetric);
+        onToast('success', 'تم توليد تحدي ترتيب 3 أنميات جديد.');
+        return;
+      }
+
+      if (puzzleTab === 'odd_one_out_grid') {
+        const crits: OddOneOutCriterion[] = ['studio', 'genre', 'year'];
+        const curIdx = crits.indexOf(oddCrit as 'studio' | 'genre' | 'year');
+        const nextCrit = crits[(curIdx === -1 ? 0 : curIdx + 1) % crits.length];
+        setOddCrit(nextCrit);
+        const shuffledPool = pickRandomItems(topPool, Math.min(topPool.length, 32));
+        applySmartOddGrid(shuffledPool, nextCrit);
+        onToast('success', 'تم توليد شبكة دخيل جديدة مع السبب.');
+        return;
+      }
+
+      if (puzzleTab === 'quick_trivia') {
+        if (qtStyle === 'quote') {
+          const q = await fetchRandomAnimeQuote({
+            preferArabic: true,
+            excludeText: qtQuestion,
+            catalog: items,
+          });
+          const distractorPool = pickRandomItems(
+            topPool,
+            6,
+            (a) =>
+              getDisplayTitle(a).primary.toLowerCase() === q.animeTitle.toLowerCase() ||
+              (a.title.english || '').toLowerCase() === q.animeTitle.toLowerCase()
+          );
+          const distractors = distractorPool
+            .map((d) => getDisplayTitle(d).primary)
+            .filter((t) => t && t !== q.animeTitle)
+            .slice(0, 3);
+          while (distractors.length < 3) {
+            const extras = ['One Piece', 'Naruto', 'Attack on Titan', 'Jujutsu Kaisen', 'Death Note'];
+            const nextExtra = extras.find((e) => e !== q.animeTitle && !distractors.includes(e));
+            if (!nextExtra) break;
+            distractors.push(nextExtra);
+          }
+          const combined = [
+            { label: q.animeTitle, isCorrect: true },
+            ...distractors.map((label) => ({ label, isCorrect: false })),
+          ];
+          for (let i = combined.length - 1; i > 0; i -= 1) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [combined[i], combined[j]] = [combined[j], combined[i]];
+          }
+          const correctIndex = Math.max(
+            0,
+            combined.findIndex((c) => c.isCorrect)
+          ) as 0 | 1 | 2 | 3;
+
+          const matchedCatalog = items.find(
+            (a) =>
+              (a.title.english || '').toLowerCase().includes(q.searchTitle.toLowerCase()) ||
+              (a.title.romaji || '').toLowerCase().includes(q.searchTitle.toLowerCase())
+          );
+          if (matchedCatalog) setQtAnimeId(matchedCatalog.id);
+          setQtQuestion(`"${q.quoteAr}"`);
+          setQtQuoteSpeaker(q.characterName);
+          setQtOptions([
+            combined[0]?.label || q.animeTitle,
+            combined[1]?.label || 'One Piece',
+            combined[2]?.label || 'Naruto',
+            combined[3]?.label || 'Death Note',
+          ]);
+          setQtCorrectIdx(correctIndex);
+          setQtExplanation(`القائل: ${q.characterName} — من أنمي ${q.animeTitle} (${q.sourceLabel}).`);
+          onToast('success', `تم جلب اختبار اقتباس حي (${q.characterName}).`);
+          return;
+        }
+
+        const picked = pickRandomItems(topPool, 1, (x) => x.id === qtAnimeId)[0] ?? topPool[0];
+        if (picked) {
+          setQtAnimeId(picked.id);
+          applySmartQuickTrivia(picked, qtStyle, topPool);
+          onToast('success', `تم توليد سؤال سريع لـ "${getDisplayTitle(picked).primary}".`);
+        }
+        return;
+      }
+
+      if (puzzleTab === 'budget_squad') {
+        const shuffledPool = pickRandomItems(topPool, Math.min(topPool.length, 36));
+        applySmartBudgetSquad(shuffledPool);
+        onToast('success', 'تم توليد لوحة ميزانية 15$ جديدة بـ 15 عملاً.');
+        return;
+      }
+
+      if (puzzleTab === 'perk_vs_curse') {
+        const dilemma = fetchRandomPerkVsCurseDilemma(items, pvcPerk);
+        if (dilemma.matchedAnime) setPvcAnimeId(dilemma.matchedAnime.id);
+        setPvcPerk(dilemma.perkText);
+        setPvcCurse(dilemma.curseText);
+        setPvcPressPct(dilemma.pressPct);
+        setPvcVerdict(dilemma.verdictNote);
+        onToast('success', 'تم سحب معضلة جديدة (ميزة × لعنة).');
+        return;
+      }
+
+      if (puzzleTab === 'hot_take_trial') {
+        const picked = pickRandomItems(topPool, 1, (x) => x.id === httAnimeId)[0] ?? topPool[0];
+        if (picked) {
+          applySmartHotTakeForAnime(picked);
+          onToast('success', `تم توليد قضية محاكمة لـ "${getDisplayTitle(picked).primary}".`);
+        }
+        return;
+      }
+
+      if (puzzleTab === 'bingo_3x3') {
+        const picked = pickRandomItems(topPool, 9);
+        setBingoIds(picked.map((i) => i.id));
+        const pickIndices = pickRandomItems([0, 1, 2, 3, 4, 5, 6, 7, 8], 3);
+        setBingoPicks(pickIndices);
+        onToast('success', 'تم توليد لوحة بينغو 3×3 عشوائية.');
+        return;
+      }
+
+      if (puzzleTab === 'this_or_that') {
+        const shuffled = pickRandomItems(topPool, 8);
+        const next: Array<{ a: number; b: number; pick: 'A' | 'B' | null }> = [];
+        for (let i = 0; i < Math.min(4, Math.floor(shuffled.length / 2)); i++) {
+          next.push({
+            a: shuffled[i * 2].id,
+            b: shuffled[i * 2 + 1].id,
+            pick: Math.random() > 0.5 ? 'A' : 'B',
+          });
+        }
+        setMatchupIds(next);
+        onToast('success', 'تم توليد 4 مواجهات عشوائية جديدة.');
+        return;
+      }
+
+      if (puzzleTab === 'tournament_bracket') {
+        setupTournamentFromPool(items, bracketSize, true);
+        onToast('success', `تم سحب قرعة بطولة (${bracketSize} أنميات) عشوائياً.`);
+      }
+    } catch (err) {
+      onToast('error', (err as Error).message || 'تعذر توليد اللغز عشوائياً.');
+    } finally {
+      setSmartFillLoading(false);
+    }
+  }, [
+    items,
+    puzzleTab,
+    targetAnimeId,
+    clueVariant,
+    applyClueDefaultsForAnime,
+    onToast,
+    whoamiAnimeId,
+    applySmartWhoAmIForAnime,
+    rtMetric,
+    applySmartRankThree,
+    oddCrit,
+    applySmartOddGrid,
+    qtStyle,
+    qtQuestion,
+    qtAnimeId,
+    applySmartQuickTrivia,
+    applySmartBudgetSquad,
+    pvcPerk,
+    httAnimeId,
+    applySmartHotTakeForAnime,
+    setupTournamentFromPool,
+    bracketSize,
+  ]);
+
   const { suggestedQueueTitle, queueAnimeTitles, compactConfigJson } = useMemo(() => {
     let title = 'لغز OtakuFlQma';
     let picked: AnimeItem[] = [];
-    if ((puzzleTab === 'poster_guess' || puzzleTab === 'clue_riddle' || puzzleTab === 'silhouette_crop' || puzzleTab === 'emoji_riddle') && targetAnime) {
+    if ((puzzleTab === 'poster_guess' || puzzleTab === 'clue_riddle') && targetAnime) {
       const label =
         puzzleTab === 'poster_guess'
           ? 'تخمين بوستر'
-          : puzzleTab === 'silhouette_crop'
-            ? 'الظل / القص'
-            : puzzleTab === 'emoji_riddle'
-              ? 'لغز إيموجي'
-              : 'لغز رموز';
+          : clueVariant === 'emoji_focus'
+            ? 'لغز إيموجي'
+            : 'لغز تلميحات';
       title = `${label}: ${getDisplayTitle(targetAnime).primary}`;
       picked = [targetAnime];
+    } else if (puzzleTab === 'who_am_i_cards' && whoamiAnime) {
+      title = `من أنا؟: ${getDisplayTitle(whoamiAnime).primary}`;
+      picked = [whoamiAnime];
     } else if (puzzleTab === 'rank_three' && rtIds) {
       title = rtPrompt.slice(0, 90);
       picked = rtIds.map((id) => itemMap.get(id)).filter((x): x is AnimeItem => Boolean(x));
     } else if (puzzleTab === 'odd_one_out_grid' && oddGridIds) {
       title = oddGridPrompt;
       picked = oddGridIds.map((id) => itemMap.get(id)).filter((x): x is AnimeItem => Boolean(x));
-    } else if (puzzleTab === 'odd_one_out' && oddIds) {
-      title = oddPrompt;
-      picked = oddIds.map((id) => itemMap.get(id)).filter((x): x is AnimeItem => Boolean(x));
+    } else if (puzzleTab === 'budget_squad') {
+      title = budgetHeadline.slice(0, 90);
+      picked = budgetTierIds
+        .flat()
+        .map((id) => itemMap.get(id))
+        .filter((x): x is AnimeItem => Boolean(x));
+    } else if (puzzleTab === 'perk_vs_curse') {
+      title = `${pvcPromptTitle}: ${pvcPerk.slice(0, 56)}`;
+      picked = pvcAnime ? [pvcAnime] : [];
+    } else if (puzzleTab === 'hot_take_trial' && httAnime) {
+      title = `محاكمة: ${getDisplayTitle(httAnime).primary} (${httMeterScore}/10)`;
+      picked = [httAnime];
     } else if (puzzleTab === 'bingo_3x3') {
       title = bingoTitle;
       picked = bingoIds.map((id) => itemMap.get(id)).filter((x): x is AnimeItem => Boolean(x));
@@ -1081,9 +1472,6 @@ export function AdminPuzzleGameStudio({
     } else if (puzzleTab === 'quick_trivia') {
       title = qtQuestion.slice(0, 90);
       picked = qtAnime ? [qtAnime] : [];
-    } else if (puzzleTab === 'trivia_quiz') {
-      title = triviaQuestion.slice(0, 90);
-      picked = triviaAnime ? [triviaAnime] : [];
     } else {
       title = totTitle;
       picked = matchupIds
@@ -1107,14 +1495,21 @@ export function AdminPuzzleGameStudio({
     };
   }, [
     puzzleTab,
+    clueVariant,
     targetAnime,
+    whoamiAnime,
     rtIds,
     rtPrompt,
     oddGridIds,
     oddGridPrompt,
-    oddIds,
-    oddPrompt,
     itemMap,
+    budgetHeadline,
+    budgetTierIds,
+    pvcPromptTitle,
+    pvcPerk,
+    pvcAnime,
+    httAnime,
+    httMeterScore,
     bingoTitle,
     bingoIds,
     bracketTitle,
@@ -1122,8 +1517,6 @@ export function AdminPuzzleGameStudio({
     bracketItems,
     qtQuestion,
     qtAnime,
-    triviaQuestion,
-    triviaAnime,
     totTitle,
     matchupIds,
     aspect,
@@ -1136,25 +1529,25 @@ export function AdminPuzzleGameStudio({
     renderedPair && (activeSlideRole === 'question' ? renderedPair.question.dataUrl : renderedPair.answer.dataUrl);
 
   return (
-    <div className="min-w-0 space-y-6 pb-24 md:pb-0">
+    <div className="min-w-0 space-y-4 sm:space-y-6 pb-4 md:pb-0">
       {/* Header & Game Tabs */}
-      <div className="flex flex-col gap-4 border-b border-[#101318]/10 pb-5 dark:border-white/10">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-xl font-extrabold text-[#101318] dark:text-white">
+      <div className="flex flex-col gap-3 sm:gap-4 border-b border-[#101318]/10 pb-3.5 sm:pb-5 dark:border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#101318] dark:text-white">
               صانع ألعاب وألغاز الأنمي (السؤال + الإجابة)
             </h1>
-            <p className="mt-1 text-xs text-[#4B5563] dark:text-[#BEBBB5]">
-              ألغاز وتحديات بوستر، رموز، شجرة بطولة 8/16، وكويز صح/خطأ مع توليد مزدوج وتصدير ZIP وحفظ الطابور.
+            <p className="mt-1 hidden text-xs text-[#4B5563] sm:block dark:text-[#BEBBB5]">
+              12 لعبة وتحدي أنمي متفرد: كوّن فريقك بـ15$، تضغط الزر؟، محاكمة رأي، من أنا، الدخيل، كويز وصح/خطأ، وبطولات.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
             <div className="inline-flex items-center rounded-lg border border-[#101318]/15 bg-[#EBEEF3] p-0.5 dark:border-white/15 dark:bg-[#181B22]">
               <button
                 type="button"
                 onClick={() => setSeasonMode('single')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                   seasonMode === 'single'
                     ? 'bg-white text-[#101318] shadow-sm dark:bg-[#E60066] dark:text-white'
                     : 'text-[#4B5563] dark:text-[#BEBBB5]'
@@ -1165,7 +1558,7 @@ export function AdminPuzzleGameStudio({
               <button
                 type="button"
                 onClick={() => setSeasonMode('all')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                   seasonMode === 'all'
                     ? 'bg-white text-[#101318] shadow-sm dark:bg-[#E60066] dark:text-white'
                     : 'text-[#4B5563] dark:text-[#BEBBB5]'
@@ -1181,7 +1574,7 @@ export function AdminPuzzleGameStudio({
                 value={seasonKey}
                 onChange={(e) => setSeasonKey(e.target.value)}
                 aria-label="اختيار الموسم"
-                className="rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-bold text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                className="min-h-[40px] sm:min-h-0 flex-1 sm:flex-initial rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-bold text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
               >
                 {seasons.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -1191,13 +1584,13 @@ export function AdminPuzzleGameStudio({
               </select>
             )}
 
-            <span className="font-mono-nums rounded-lg border border-[#101318]/12 bg-white px-2.5 py-2 text-[11px] font-bold text-[#4B5563] dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]">
+            <span className="font-mono-nums inline-flex min-h-[38px] sm:min-h-0 items-center rounded-lg border border-[#101318]/12 bg-white px-2.5 py-1.5 sm:py-2 text-[11px] font-bold text-[#4B5563] dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]">
               {items.length} أنمي
             </span>
           </div>
         </div>
 
-        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-xl bg-[#EBEEF3] p-1.5 md:flex-wrap dark:bg-[#181B22]">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-xl bg-[#EBEEF3] p-1.5 md:flex-wrap dark:bg-[#181B22]">
           {PUZZLE_TABS.map(({ id, label, Icon }) => {
             const active = puzzleTab === id;
             return (
@@ -1205,7 +1598,7 @@ export function AdminPuzzleGameStudio({
                 key={id}
                 type="button"
                 onClick={() => setPuzzleTab(id)}
-                className={`inline-flex min-h-[42px] md:min-h-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex min-h-[44px] md:min-h-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[#E60066] text-white shadow-sm'
                     : 'text-[#434956] hover:bg-white/70 hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/[0.06] dark:hover:text-white'
@@ -1243,253 +1636,60 @@ export function AdminPuzzleGameStudio({
             onRedo={styleHistory.redo}
             contentSlot={
               <div className="space-y-4">
-          {/* New Game 1: Silhouette / Crop Zoom */}
-          {puzzleTab === 'silhouette_crop' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold">الأنمي المطلوب تخمينه</label>
-                <button
-                  type="button"
-                  onClick={handleRandomTargetAnime}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
-                >
-                  <Shuffle className="h-3 w-3" />
-                  <span>اختيار عشوائي</span>
-                </button>
-              </div>
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="ابحث عن أنمي..."
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318]"
-              />
-              <select
-                value={targetAnime?.id ?? ''}
-                onChange={(e) => setTargetAnimeId(Number(e.target.value))}
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
-              >
-                {filteredSearchItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {formatItemOptionLabel(item)}
-                  </option>
-                ))}
-              </select>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-bold">نوع الإخفاء</label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {SILHOUETTE_CROP_MODES.map((m) => (
+                {/* Per-Puzzle Contextual Smart Random Fill / Live Quote Fetch */}
+                <div className="rounded-xl border border-[#D4AF37]/45 bg-gradient-to-l from-[#D4AF37]/12 via-[#E60066]/8 to-transparent p-3 dark:from-[#D4AF37]/15 dark:via-[#E60066]/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-extrabold text-[#101318] dark:text-white flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
+                        <span>ملء عشوائي / توليد ذكي للعبة</span>
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-[#4B5563] dark:text-[#BEBBB5]">
+                        {smartFillPuzzleMeta.subtitle}
+                      </p>
+                    </div>
                     <button
-                      key={m.id}
                       type="button"
-                      onClick={() => setSilMode(m.id)}
-                      className={`min-h-[40px] rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
-                        silMode === m.id
-                          ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
-                          : 'border-[#101318]/12 dark:border-white/12'
-                      }`}
+                      onClick={() => void handleSmartFillPuzzle()}
+                      disabled={smartFillLoading}
+                      className="inline-flex min-h-[42px] sm:min-h-[38px] w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#101318] px-3 py-2 text-[11px] font-extrabold text-[#F2D27A] shadow-sm transition hover:bg-[#1E2430] disabled:opacity-60 dark:bg-[#D4AF37] dark:text-[#101318] dark:hover:bg-[#E7C658]"
                     >
-                      {m.label}
+                      {smartFillLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      <span>{smartFillLoading ? 'جارٍ التوليد...' : smartFillPuzzleMeta.label}</span>
                     </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold">
-                  شدة الظل / قوة التقريب ({intensity}%)
-                </label>
-                <input
-                  type="range"
-                  min={20}
-                  max={95}
-                  value={intensity}
-                  onChange={(e) => setIntensity(Number(e.target.value))}
-                  className="w-full accent-[#E60066]"
-                />
-              </div>
-
-              {silMode === 'crop_zoom' && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold">نقطة القص أفقياً</label>
-                    <input
-                      type="range"
-                      min={0.15}
-                      max={0.85}
-                      step={0.05}
-                      value={cropAnchorX}
-                      onChange={(e) => setCropAnchorX(Number(e.target.value))}
-                      className="w-full accent-[#D4AF37]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold">نقطة القص عمودياً</label>
-                    <input
-                      type="range"
-                      min={0.15}
-                      max={0.85}
-                      step={0.05}
-                      value={cropAnchorY}
-                      onChange={(e) => setCropAnchorY(Number(e.target.value))}
-                      className="w-full accent-[#D4AF37]"
-                    />
                   </div>
                 </div>
-              )}
-
-              <input
-                type="text"
-                value={silPrompt}
-                onChange={(e) => setSilPrompt(e.target.value)}
-                placeholder="سؤال التحدي"
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-              />
-
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={difficultyLabel}
-                  onChange={(e) => setDifficultyLabel(e.target.value)}
-                  className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-                >
-                  <option value="سهل">سهل</option>
-                  <option value="متوسط">متوسط</option>
-                  <option value="صعب">صعب</option>
-                  <option value="للمحترفين">للمحترفين</option>
-                </select>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                  <input type="checkbox" checked={silShowHint} onChange={(e) => setSilShowHint(e.target.checked)} />
-                  <span>إظهار تلميح بالسؤال</span>
-                </label>
-              </div>
-
-              {silShowHint && (
-                <input
-                  type="text"
-                  value={silHintText}
-                  onChange={(e) => setSilHintText(e.target.value)}
-                  placeholder="تلميح اختياري (يولّد تلقائياً عند الترك فارغاً)"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-                />
-              )}
-            </div>
-          )}
-
-          {/* New Game 2: Emoji Riddle (3–5 Emojis + Optional Hint) */}
-          {puzzleTab === 'emoji_riddle' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold">اختر الأنمي</label>
-                <button
-                  type="button"
-                  onClick={handleRandomTargetAnime}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
-                >
-                  <Shuffle className="h-3 w-3" />
-                  <span>اختيار عشوائي</span>
-                </button>
-              </div>
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="ابحث عن أنمي..."
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318]"
-              />
-              <select
-                value={targetAnime?.id ?? ''}
-                onChange={(e) => {
-                  const id = Number(e.target.value);
-                  setTargetAnimeId(id);
-                  const found = itemMap.get(id);
-                  if (found) setEmRiddleEmojis(suggestEmojiCluesForAnime(found).slice(0, 5).join(' '));
-                }}
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
-              >
-                {filteredSearchItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {formatItemOptionLabel(item)}
-                  </option>
-                ))}
-              </select>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold">إيموجي القصة (3 إلى 5 رموز مفصولة بمسافة)</label>
-                <input
-                  type="text"
-                  value={emRiddleEmojis}
-                  onChange={(e) => setEmRiddleEmojis(e.target.value)}
-                  placeholder="⚔️ 🔥 🛡️ 👑"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-lg dark:border-white/15 dark:bg-[#101318]"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-bold">التلميح الاختياري</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {EMOJI_HINT_TYPES.map((ht) => (
-                    <button
-                      key={ht.id}
-                      type="button"
-                      onClick={() => setEmHintType(ht.id)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
-                        emHintType === ht.id
-                          ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#9A721E] dark:text-[#F2D27A]'
-                          : 'border-[#101318]/12 dark:border-white/12'
-                      }`}
-                    >
-                      {ht.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {emHintType === 'custom' && (
-                <input
-                  type="text"
-                  value={emCustomHint}
-                  onChange={(e) => setEmCustomHint(e.target.value)}
-                  placeholder="اكتب التلميح المخصص..."
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-                />
-              )}
-
-              <input
-                type="text"
-                value={emPrompt}
-                onChange={(e) => setEmPrompt(e.target.value)}
-                placeholder="عنوان السؤال"
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-              />
-            </div>
-          )}
-
-          {/* New Game 3: Odd One Out Detective Grid (Studio / Genre / Year) */}
+          {/* Unified Game: Odd One Out Detective Grid (Studio / Genre / Year / Custom) */}
           {puzzleTab === 'odd_one_out_grid' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold">معيار التجميع (3 متشابهين + 1 دخيل)</span>
-                <button
-                  type="button"
-                  onClick={() => applySmartOddGrid(items, oddCrit)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
-                >
-                  <Sparkles className="h-3 w-3" />
-                  <span>توليد ذكي</span>
-                </button>
+                {oddCrit !== 'custom' && (
+                  <button
+                    type="button"
+                    onClick={() => applySmartOddGrid(items, oddCrit)}
+                    className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>توليد ذكي</span>
+                  </button>
+                )}
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {ODD_CRITERION_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => {
                       setOddCrit(opt.id);
-                      applySmartOddGrid(items, opt.id);
+                      if (opt.id !== 'custom') applySmartOddGrid(items, opt.id);
                     }}
-                    className={`min-h-[40px] rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                    className={`min-h-[42px] sm:min-h-[40px] rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
                       oddCrit === opt.id
                         ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
                         : 'border-[#101318]/12 dark:border-white/12'
@@ -1500,13 +1700,26 @@ export function AdminPuzzleGameStudio({
                 ))}
               </div>
 
+              {oddCrit === 'custom' && (
+                <div>
+                  <label className="mb-1 block text-xs font-bold">العامل المشترك بين الثلاثة (يظهر بالتلميح والحل)</label>
+                  <input
+                    type="text"
+                    value={oddGridSharedLabel}
+                    onChange={(e) => setOddGridSharedLabel(e.target.value)}
+                    placeholder="مثال: نفس المخرج أو نفس استوديو الموسيقى"
+                    className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+                  />
+                </div>
+              )}
+
               <div className="grid grid-cols-1 gap-2">
                 {([0, 1, 2, 3] as const).map((idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setOddGridIndex(idx)}
-                      className={`shrink-0 rounded-lg border px-2.5 py-2 text-[11px] font-bold ${
+                      className={`min-h-[42px] sm:min-h-0 shrink-0 rounded-lg border px-2.5 py-2 text-[11px] font-bold whitespace-nowrap ${
                         oddGridIndex === idx
                           ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : 'border-[#101318]/12 text-[#646B7A] dark:border-white/12'
@@ -1524,7 +1737,7 @@ export function AdminPuzzleGameStudio({
                           return base as [number, number, number, number];
                         });
                       }}
-                      className="flex-1 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
+                      className="min-w-0 flex-1 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
                     >
                       {items.slice(0, 120).map((it) => (
                         <option key={it.id} value={it.id}>
@@ -1550,7 +1763,7 @@ export function AdminPuzzleGameStudio({
                 placeholder="شرح الإجابة الصحيحة (يظهر في شريحة الحل)"
                 className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
               />
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 text-xs font-semibold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={oddGridShowTitles}
@@ -1561,15 +1774,16 @@ export function AdminPuzzleGameStudio({
             </div>
           )}
 
-          {/* New Game 4: Quick Trivia / Quote Quiz (A/B/C/D) */}
+          {/* Unified Quiz: MCQ / True-False / Live Quote */}
           {puzzleTab === 'quick_trivia' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1 rounded-lg bg-[#EBEEF3] p-1 dark:bg-[#101318]">
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#EBEEF3] p-1 dark:bg-[#101318]">
                   {(
                     [
-                      { id: 'trivia', label: 'معلومة سريعة' },
-                      { id: 'quote', label: 'اقتباس / قصة' },
+                      { id: 'trivia', label: 'اختيار من متعدد' },
+                      { id: 'true_false', label: 'صح أم خطأ ✓✕' },
+                      { id: 'quote', label: 'اقتباس 💬' },
                     ] as const
                   ).map((m) => (
                     <button
@@ -1579,7 +1793,7 @@ export function AdminPuzzleGameStudio({
                         setQtStyle(m.id);
                         if (qtAnime) applySmartQuickTrivia(qtAnime, m.id, items);
                       }}
-                      className={`rounded-md px-3 py-1 text-xs font-bold ${
+                      className={`min-h-[38px] sm:min-h-0 rounded-md px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
                         qtStyle === m.id
                           ? 'bg-[#E60066] text-white'
                           : 'text-[#4B5563] dark:text-[#BEBBB5]'
@@ -1598,7 +1812,7 @@ export function AdminPuzzleGameStudio({
                     setQtAnimeId(pick.id);
                     applySmartQuickTrivia(pick, qtStyle, items);
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
+                  className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A] whitespace-nowrap"
                 >
                   <Sparkles className="h-3 w-3" />
                   <span>سؤال تلقائي</span>
@@ -1622,7 +1836,7 @@ export function AdminPuzzleGameStudio({
                 ))}
               </select>
 
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 text-xs font-semibold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={qtShowPoster}
@@ -1635,7 +1849,13 @@ export function AdminPuzzleGameStudio({
                 rows={2}
                 value={qtQuestion}
                 onChange={(e) => setQtQuestion(e.target.value)}
-                placeholder={qtStyle === 'quote' ? 'نص الاقتباس أو المعلومة...' : 'نص السؤال...'}
+                placeholder={
+                  qtStyle === 'quote'
+                    ? 'نص الاقتباس أو اللقطة...'
+                    : qtStyle === 'true_false'
+                      ? 'اكتب العبارة المراد التحقق منها (صح أم خطأ)...'
+                      : 'نص السؤال...'
+                }
                 className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
               />
 
@@ -1650,19 +1870,24 @@ export function AdminPuzzleGameStudio({
               )}
 
               <div className="space-y-2">
-                <label className="block text-xs font-bold">الخيارات (A / B / C / D) وتحديد الصحيح</label>
-                {([0, 1, 2, 3] as const).map((idx) => (
+                <label className="block text-xs font-bold">
+                  {qtStyle === 'true_false'
+                    ? 'الإجابة الصحيحة (صح ✓ أم خطأ ✕)'
+                    : 'الخيارات (A / B / C / D) وتحديد الصحيح'}
+                </label>
+                {(qtStyle === 'true_false' ? ([0, 1] as const) : ([0, 1, 2, 3] as const)).map((idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setQtCorrectIdx(idx)}
-                      className={`shrink-0 rounded-lg border px-2.5 py-1.5 font-mono-nums text-xs font-bold ${
+                      className={`min-h-[42px] sm:min-h-0 shrink-0 rounded-lg border px-3 sm:px-2.5 py-1.5 font-mono-nums text-xs font-bold whitespace-nowrap ${
                         qtCorrectIdx === idx
                           ? 'border-emerald-500 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                           : 'border-[#101318]/12 text-[#646B7A] dark:border-white/12'
                       }`}
                     >
-                      {['A', 'B', 'C', 'D'][idx]} {qtCorrectIdx === idx ? '✓' : ''}
+                      {qtStyle === 'true_false' ? (idx === 0 ? 'صح ✓' : 'خطأ ✕') : ['A', 'B', 'C', 'D'][idx]}{' '}
+                      {qtStyle !== 'true_false' && qtCorrectIdx === idx ? '✓' : ''}
                     </button>
                     <input
                       type="text"
@@ -1698,14 +1923,14 @@ export function AdminPuzzleGameStudio({
                 <button
                   type="button"
                   onClick={() => applySmartRankThree(items, rtMetric)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
+                  className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
                 >
                   <Sparkles className="h-3 w-3" />
                   <span>توليد مجموعة عشوائية</span>
                 </button>
               </div>
 
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {RANK_METRIC_OPTIONS.map((m) => (
                   <button
                     key={m.id}
@@ -1714,7 +1939,7 @@ export function AdminPuzzleGameStudio({
                       setRtMetric(m.id);
                       applySmartRankThree(items, m.id);
                     }}
-                    className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                    className={`min-h-[42px] sm:min-h-0 rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors whitespace-nowrap ${
                       rtMetric === m.id
                         ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
                         : 'border-[#101318]/12 dark:border-white/12'
@@ -1729,7 +1954,7 @@ export function AdminPuzzleGameStudio({
                 <label className="block text-xs font-bold">الأنميات الثلاثة (أ · ب · ج في شريحة السؤال)</label>
                 {([0, 1, 2] as const).map((slot) => (
                   <div key={slot} className="flex items-center gap-2">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E60066] text-xs font-bold text-white">
+                    <span className="inline-flex h-10 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-[#E60066] text-xs font-bold text-white">
                       {['أ', 'ب', 'ج'][slot]}
                     </span>
                     <select
@@ -1744,7 +1969,7 @@ export function AdminPuzzleGameStudio({
                           return base;
                         });
                       }}
-                      className="flex-1 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 py-1.5 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
+                      className="min-w-0 flex-1 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 py-1.5 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
                     >
                       {items.slice(0, 120).map((it) => (
                         <option key={it.id} value={it.id}>
@@ -1786,9 +2011,9 @@ export function AdminPuzzleGameStudio({
                             })
                           }
                           aria-label="رفع الترتيب"
-                          className="rounded p-1 hover:bg-[#EBEEF3] disabled:opacity-30 dark:hover:bg-white/10"
+                          className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded p-1 hover:bg-[#EBEEF3] disabled:opacity-30 dark:hover:bg-white/10"
                         >
-                          <ArrowUp className="h-3.5 w-3.5" />
+                          <ArrowUp className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
                         <button
                           type="button"
@@ -1801,9 +2026,9 @@ export function AdminPuzzleGameStudio({
                             })
                           }
                           aria-label="خفض الترتيب"
-                          className="rounded p-1 hover:bg-[#EBEEF3] disabled:opacity-30 dark:hover:bg-white/10"
+                          className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded p-1 hover:bg-[#EBEEF3] disabled:opacity-30 dark:hover:bg-white/10"
                         >
-                          <ArrowDown className="h-3.5 w-3.5" />
+                          <ArrowDown className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
                       </div>
                     </div>
@@ -1827,11 +2052,11 @@ export function AdminPuzzleGameStudio({
               />
 
               <div className="flex flex-wrap gap-4 text-xs font-semibold">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={rtShowTitles} onChange={(e) => setRtShowTitles(e.target.checked)} />
                   <span>إظهار الأسماء في السؤال</span>
                 </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={rtShowMetric} onChange={(e) => setRtShowMetric(e.target.checked)} />
                   <span>إظهار القيمة/الرقم في الحل</span>
                 </label>
@@ -1839,7 +2064,7 @@ export function AdminPuzzleGameStudio({
             </div>
           )}
 
-          {/* 1. Poster Guess & 2. Clue Riddle */}
+          {/* 1. Poster Guess & Silhouette / 2. Unified Clue & Emoji Riddle */}
           {(puzzleTab === 'poster_guess' || puzzleTab === 'clue_riddle') && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -1888,7 +2113,7 @@ export function AdminPuzzleGameStudio({
                           key={m.id}
                           type="button"
                           onClick={() => setDistortionMode(m.id)}
-                          className={`rounded-lg border px-2.5 py-2 text-xs font-bold transition-colors ${
+                          className={`min-h-[42px] sm:min-h-0 rounded-lg border px-2.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
                             distortionMode === m.id
                               ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
                               : 'border-[#101318]/12 dark:border-white/12'
@@ -1943,7 +2168,7 @@ export function AdminPuzzleGameStudio({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="mb-1 block text-xs font-bold">مستوى الصعوبة</label>
                       <select
@@ -1954,11 +2179,11 @@ export function AdminPuzzleGameStudio({
                         <option value="سهل">سهل</option>
                         <option value="متوسط">متوسط</option>
                         <option value="صعب">صعب</option>
-                        <option value="مستحيل">للمحترفين</option>
+                        <option value="للمحترفين">للمحترفين</option>
                       </select>
                     </div>
                     <div className="flex items-end pb-1">
-                      <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 text-xs font-semibold cursor-pointer">
                         <input
                           type="checkbox"
                           checked={showHintsOnQuestion}
@@ -1982,6 +2207,34 @@ export function AdminPuzzleGameStudio({
               ) : (
                 <>
                   <div>
+                    <label className="mb-1.5 block text-xs font-bold">أسلوب عرض اللغز</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setClueVariant('dossier')}
+                        className={`min-h-[42px] sm:min-h-[38px] rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                          clueVariant === 'dossier'
+                            ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
+                            : 'border-[#101318]/12 dark:border-white/12'
+                        }`}
+                      >
+                        التلميحات والقصة المشفرة
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setClueVariant('emoji_focus')}
+                        className={`min-h-[42px] sm:min-h-[38px] rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                          clueVariant === 'emoji_focus'
+                            ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
+                            : 'border-[#101318]/12 dark:border-white/12'
+                        }`}
+                      >
+                        بطاقة الإيموجي العملاقة
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
                     <label className="mb-1 block text-xs font-bold">سؤال اللغز</label>
                     <input
                       type="text"
@@ -1996,108 +2249,65 @@ export function AdminPuzzleGameStudio({
                       type="text"
                       value={emojiInput}
                       onChange={(e) => setEmojiInput(e.target.value)}
-                      className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-base dark:border-white/15 dark:bg-[#101318]"
+                      className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-lg dark:border-white/15 dark:bg-[#101318]"
                     />
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold">التلميحات (سطر لكل تلميح)</label>
-                    <textarea
-                      rows={3}
-                      value={clueBulletsInput}
-                      onChange={(e) => setClueBulletsInput(e.target.value)}
-                      className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold">ملخص القصة المشفّر</label>
-                    <textarea
-                      rows={3}
-                      value={redactedSynopsisInput}
-                      onChange={(e) => setRedactedSynopsisInput(e.target.value)}
-                      className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-                    />
-                  </div>
+
+                  {clueVariant === 'emoji_focus' ? (
+                    <>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-bold">التلميح أسفل البطاقات</label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {EMOJI_HINT_TYPES.map((ht) => (
+                            <button
+                              key={ht.id}
+                              type="button"
+                              onClick={() => setEmHintType(ht.id)}
+                              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                                emHintType === ht.id
+                                  ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#9A721E] dark:text-[#F2D27A]'
+                                  : 'border-[#101318]/12 dark:border-white/12'
+                              }`}
+                            >
+                              {ht.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {emHintType === 'custom' && (
+                        <input
+                          type="text"
+                          value={emCustomHint}
+                          onChange={(e) => setEmCustomHint(e.target.value)}
+                          placeholder="اكتب التلميح المخصص..."
+                          className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold">التلميحات (سطر لكل تلميح)</label>
+                        <textarea
+                          rows={3}
+                          value={clueBulletsInput}
+                          onChange={(e) => setClueBulletsInput(e.target.value)}
+                          className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold">ملخص القصة المشفّر</label>
+                        <textarea
+                          rows={3}
+                          value={redactedSynopsisInput}
+                          onChange={(e) => setRedactedSynopsisInput(e.target.value)}
+                          className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+                        />
+                      </div>
+                    </>
+                  )}
                 </>
               )}
-            </div>
-          )}
-
-          {/* 3. Odd One Out */}
-          {puzzleTab === 'odd_one_out' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold">تحدي استخرج المختلف (4 أعمال)</span>
-                <button
-                  type="button"
-                  onClick={() => applySmartOddOneOut(items)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
-                >
-                  <Sparkles className="h-3 w-3" />
-                  <span>توليد ذكي تلقائي</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2">
-                {([0, 1, 2, 3] as const).map((idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setOddIndex(idx)}
-                      className={`shrink-0 rounded-lg border px-2.5 py-2 text-[11px] font-bold ${
-                        oddIndex === idx
-                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                          : 'border-[#101318]/12 text-[#646B7A] dark:border-white/12'
-                      }`}
-                    >
-                      {idx + 1} {oddIndex === idx ? '✓' : ''}
-                    </button>
-                    <select
-                      value={oddIds?.[idx] ?? ''}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        setOddIds((prev) => {
-                          const base = prev ? [...prev] : [items[0]?.id, items[1]?.id, items[2]?.id, items[3]?.id];
-                          base[idx] = val;
-                          return base as [number, number, number, number];
-                        });
-                      }}
-                      className="flex-1 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
-                    >
-                      {items.slice(0, 120).map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {formatItemOptionLabel(it)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ))}
-              </div>
-
-              <input
-                type="text"
-                value={oddPrompt}
-                onChange={(e) => setOddPrompt(e.target.value)}
-                placeholder="سؤال التحدي"
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-              />
-              <input
-                type="text"
-                value={oddHint}
-                onChange={(e) => setOddHint(e.target.value)}
-                placeholder="التلميح"
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-              />
-              <textarea
-                rows={2}
-                value={oddReason}
-                onChange={(e) => setOddReason(e.target.value)}
-                placeholder="سبب الاختلاف (يظهر في شريحة الإجابة)"
-                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-              />
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input type="checkbox" checked={oddShowTitles} onChange={(e) => setOddShowTitles(e.target.checked)} />
-                <span>إظهار الأسماء في شريحة السؤال</span>
-              </label>
             </div>
           )}
 
@@ -2129,7 +2339,7 @@ export function AdminPuzzleGameStudio({
                 className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
               />
 
-              <div className="space-y-1.5 max-h-52 overflow-y-auto">
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
                 {Array.from({ length: 9 }).map((_, idx) => {
                   const picked = bingoPicks.includes(idx);
                   return (
@@ -2137,7 +2347,7 @@ export function AdminPuzzleGameStudio({
                       <button
                         type="button"
                         onClick={() => toggleBingoPick(idx)}
-                        className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${
+                        className={`min-h-[42px] sm:min-h-0 shrink-0 rounded-lg border px-3 sm:px-2.5 py-1.5 text-[11px] font-bold ${
                           picked
                             ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                             : 'border-[#101318]/12 text-[#646B7A] dark:border-white/12'
@@ -2155,7 +2365,7 @@ export function AdminPuzzleGameStudio({
                             return next;
                           });
                         }}
-                        className="flex-1 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-[#101318]"
+                        className="min-w-0 flex-1 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-[#101318]"
                       >
                         {items.slice(0, 120).map((it) => (
                           <option key={it.id} value={it.id}>
@@ -2168,12 +2378,12 @@ export function AdminPuzzleGameStudio({
                 })}
               </div>
 
-              <div className="flex gap-4 text-xs font-semibold">
-                <label className="inline-flex items-center gap-2">
+              <div className="flex flex-wrap gap-4 text-xs font-semibold">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={bingoShowTitles} onChange={(e) => setBingoShowTitles(e.target.checked)} />
                   <span>عرض العناوين</span>
                 </label>
-                <label className="inline-flex items-center gap-2">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={bingoShowNumbers} onChange={(e) => setBingoShowNumbers(e.target.checked)} />
                   <span>أرقام 1–9</span>
                 </label>
@@ -2219,7 +2429,7 @@ export function AdminPuzzleGameStudio({
                   >
                     <div className="flex items-center justify-between text-[11px] font-bold">
                       <span>الجولة {idx + 1}</span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() =>
@@ -2227,7 +2437,7 @@ export function AdminPuzzleGameStudio({
                               prev.map((x, i) => (i === idx ? { ...x, pick: 'A' } : x))
                             )
                           }
-                          className={`rounded px-2 py-0.5 ${
+                          className={`min-h-[36px] sm:min-h-0 rounded px-2.5 py-1 sm:py-0.5 ${
                             m.pick === 'A' ? 'bg-emerald-500 text-white' : 'bg-white dark:bg-[#181B22]'
                           }`}
                         >
@@ -2240,7 +2450,7 @@ export function AdminPuzzleGameStudio({
                               prev.map((x, i) => (i === idx ? { ...x, pick: 'B' } : x))
                             )
                           }
-                          className={`rounded px-2 py-0.5 ${
+                          className={`min-h-[36px] sm:min-h-0 rounded px-2.5 py-1 sm:py-0.5 ${
                             m.pick === 'B' ? 'bg-emerald-500 text-white' : 'bg-white dark:bg-[#181B22]'
                           }`}
                         >
@@ -2352,7 +2562,7 @@ export function AdminPuzzleGameStudio({
                         <button
                           type="button"
                           onClick={() => selectR1Winner(mIdx, sA)}
-                          className={`flex-1 truncate rounded px-2 py-1 text-[11px] font-bold text-right ${
+                          className={`min-h-[38px] sm:min-h-0 flex-1 truncate rounded px-2 py-1.5 sm:py-1 text-[11px] font-bold text-right ${
                             winner === sA ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/50' : 'bg-[#F6F7F9] dark:bg-[#101318]'
                           }`}
                         >
@@ -2362,7 +2572,7 @@ export function AdminPuzzleGameStudio({
                         <button
                           type="button"
                           onClick={() => selectR1Winner(mIdx, sB)}
-                          className={`flex-1 truncate rounded px-2 py-1 text-[11px] font-bold text-right ${
+                          className={`min-h-[38px] sm:min-h-0 flex-1 truncate rounded px-2 py-1.5 sm:py-1 text-[11px] font-bold text-right ${
                             winner === sB ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/50' : 'bg-[#F6F7F9] dark:bg-[#101318]'
                           }`}
                         >
@@ -2472,59 +2682,203 @@ export function AdminPuzzleGameStudio({
             </div>
           )}
 
-          {/* 7. Trivia Quiz (MCQ or True/False) */}
-          {puzzleTab === 'trivia_quiz' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1 rounded-lg bg-[#EBEEF3] p-1 dark:bg-[#101318]">
-                  {(
-                    [
-                      { id: 'mcq', label: 'اختيار من متعدد' },
-                      { id: 'true_false', label: 'صح أم خطأ' },
-                    ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        setTriviaMode(m.id);
-                        if (triviaAnime) applySmartTriviaForAnime(triviaAnime, m.id, items);
-                      }}
-                      className={`rounded-md px-3 py-1 text-xs font-bold ${
-                        triviaMode === m.id
-                          ? 'bg-[#E60066] text-white'
-                          : 'text-[#4B5563] dark:text-[#BEBBB5]'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
+          {/* Creative Game 1: Budget Squad ($15 Draft Board) */}
+          {puzzleTab === 'budget_squad' && (() => {
+            const budgetSpent = budgetPickedSlots.reduce((sum, s) => sum + (5 - s.tierIndex), 0);
+            const overBudget = budgetSpent > 15;
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`rounded-lg border px-2.5 py-1 font-mono-nums text-xs font-extrabold ${
+                      overBudget
+                        ? 'border-rose-500/60 bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                        : 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    المصروف المختار: ${budgetSpent} / $15
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => applySmartBudgetSquad(items)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
+                  >
+                    <Shuffle className="h-3 w-3" />
+                    <span>توزيع 15 أنمي عشوائياً</span>
+                  </button>
                 </div>
 
+                <input
+                  type="text"
+                  value={budgetHeadline}
+                  onChange={(e) => setBudgetHeadline(e.target.value)}
+                  placeholder="عنوان التحدي (مثال: كوّن أقوى قائمة مشاهدة بـ 15$)"
+                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+                />
+
+                <div className="space-y-2.5 max-h-72 overflow-y-auto pr-0.5">
+                  {[5, 4, 3, 2, 1].map((price, tIdx) => {
+                    const rowIds = budgetTierIds[tIdx] ?? [];
+                    return (
+                      <div
+                        key={price}
+                        className="rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-2.5 space-y-1.5 dark:border-white/10 dark:bg-[#101318]"
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-extrabold text-[#9A721E] dark:text-[#F2D27A]">
+                          <span className="font-mono-nums">فئة ${price}</span>
+                          <span className="text-[10px] font-normal text-[#646B7A] dark:text-[#9CA3AF]">
+                            اضغط ✓ لتحديد اختيار الاستوديو في شريحة الحل
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {[0, 1, 2].map((cIdx) => {
+                            const selectedId =
+                              rowIds[cIdx] ?? items[(tIdx * 3 + cIdx) % Math.max(1, items.length)]?.id ?? '';
+                            const isPicked = budgetPickedSlots.some(
+                              (s) => s.tierIndex === tIdx && s.colIndex === cIdx
+                            );
+                            return (
+                              <div key={cIdx} className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setBudgetPickedSlots((prev) => {
+                                      const exists = prev.some(
+                                        (s) => s.tierIndex === tIdx && s.colIndex === cIdx
+                                      );
+                                      if (exists) {
+                                        return prev.filter(
+                                          (s) => !(s.tierIndex === tIdx && s.colIndex === cIdx)
+                                        );
+                                      }
+                                      return [...prev, { tierIndex: tIdx, colIndex: cIdx }];
+                                    })
+                                  }
+                                  className={`min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 shrink-0 rounded-lg border px-2 py-1.5 text-xs sm:text-[11px] font-bold ${
+                                    isPicked
+                                      ? 'border-emerald-500 bg-emerald-500 text-white'
+                                      : 'border-[#101318]/15 bg-white text-[#646B7A] dark:border-white/15 dark:bg-[#181B22]'
+                                  }`}
+                                >
+                                  {isPicked ? '✓' : '+'}
+                                </button>
+                                <select
+                                  value={selectedId}
+                                  onChange={(e) => {
+                                    const val = Number(e.target.value);
+                                    setBudgetTierIds((prev) => {
+                                      const next = [0, 1, 2, 3, 4].map((r) => [
+                                        ...(prev[r] ?? [
+                                          items[(r * 3) % items.length]?.id ?? val,
+                                          items[(r * 3 + 1) % items.length]?.id ?? val,
+                                          items[(r * 3 + 2) % items.length]?.id ?? val,
+                                        ]),
+                                      ]);
+                                      next[tIdx][cIdx] = val;
+                                      return next;
+                                    });
+                                  }}
+                                  className="flex-1 min-w-0 rounded-lg border border-[#101318]/12 bg-white px-2 py-1.5 text-xs dark:border-white/12 dark:bg-[#181B22]"
+                                >
+                                  {items.slice(0, 120).map((it) => (
+                                    <option key={it.id} value={it.id}>
+                                      {formatItemOptionLabel(it)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={budgetSynergyNote}
+                  onChange={(e) => setBudgetSynergyNote(e.target.value)}
+                  placeholder="سبب اختيار هذه التشكيلة (يظهر في شريحة الإجابة)"
+                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+                />
+              </div>
+            );
+          })()}
+
+          {/* Creative Game 2: Perk vs Curse ("Would you press the button?") */}
+          {puzzleTab === 'perk_vs_curse' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">معضلة الأوتاكو (ميزة مغرية × لعنة مزعجة)</span>
                 <button
                   type="button"
                   onClick={() => {
-                    if (items.length === 0) return;
-                    const pick = items[Math.floor(Math.random() * Math.min(items.length, 40))];
-                    setTriviaAnimeId(pick.id);
-                    applySmartTriviaForAnime(pick, triviaMode, items);
+                    const d = fetchRandomPerkVsCurseDilemma(items, pvcPerk);
+                    if (d.matchedAnime) setPvcAnimeId(d.matchedAnime.id);
+                    setPvcPerk(d.perkText);
+                    setPvcCurse(d.curseText);
+                    setPvcPressPct(d.pressPct);
+                    setPvcVerdict(d.verdictNote);
                   }}
                   className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
                 >
                   <Sparkles className="h-3 w-3" />
-                  <span>توليد سؤال تلقائي</span>
+                  <span>معضلة جديدة</span>
                 </button>
               </div>
 
-              <div className="space-y-2">
+              <input
+                type="text"
+                value={pvcPromptTitle}
+                onChange={(e) => setPvcPromptTitle(e.target.value)}
+                placeholder="عنوان التحدي"
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+              />
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  الميزة (الجانب الأخضر ✓)
+                </label>
+                <textarea
+                  rows={2}
+                  value={pvcPerk}
+                  onChange={(e) => setPvcPerk(e.target.value)}
+                  className="w-full rounded-lg border border-emerald-500/35 bg-emerald-500/5 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-rose-700 dark:text-rose-300">
+                  اللعنة / الثمن (الجانب الأحمر ✕)
+                </label>
+                <textarea
+                  rows={2}
+                  value={pvcCurse}
+                  onChange={(e) => setPvcCurse(e.target.value)}
+                  className="w-full rounded-lg border border-rose-500/35 bg-rose-500/5 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold">
+                  نسبة الذين ضغطوا الزر في شريحة النتيجة ({pvcPressPct}% نعم · {100 - pvcPressPct}% لا)
+                </label>
+                <input
+                  type="range"
+                  min={10}
+                  max={90}
+                  value={pvcPressPct}
+                  onChange={(e) => setPvcPressPct(Number(e.target.value))}
+                  className="w-full accent-[#E60066]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold">أنمي مرتبط بالخلفية (اختياري)</label>
                 <select
-                  value={triviaAnime?.id ?? ''}
-                  onChange={(e) => {
-                    const id = Number(e.target.value);
-                    setTriviaAnimeId(id);
-                    const found = itemMap.get(id);
-                    if (found) applySmartTriviaForAnime(found, triviaMode, items);
-                  }}
+                  value={pvcAnime?.id ?? ''}
+                  onChange={(e) => setPvcAnimeId(Number(e.target.value))}
                   className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
                 >
                   {items.slice(0, 120).map((it) => (
@@ -2533,49 +2887,168 @@ export function AdminPuzzleGameStudio({
                     </option>
                   ))}
                 </select>
-
-                <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={triviaShowPoster}
-                    onChange={(e) => setTriviaShowPoster(e.target.checked)}
-                  />
-                  <span>إظهار بوستر الأنمي في شريحة السؤال</span>
-                </label>
               </div>
 
+              <textarea
+                rows={2}
+                value={pvcVerdict}
+                onChange={(e) => setPvcVerdict(e.target.value)}
+                placeholder="تعليق الحكم في الشريحة الثانية"
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+              />
+            </div>
+          )}
+
+          {/* Creative Game 3: Hot Take Trial (1..10 Meter) */}
+          {puzzleTab === 'hot_take_trial' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold">الأنمي موضوع المحاكمة</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (items.length === 0) return;
+                    const pick = items[Math.floor(Math.random() * Math.min(items.length, 40))];
+                    applySmartHotTakeForAnime(pick);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>قضية عشوائية</span>
+                </button>
+              </div>
+
+              <select
+                value={httAnime?.id ?? ''}
+                onChange={(e) => {
+                  const found = itemMap.get(Number(e.target.value));
+                  if (found) applySmartHotTakeForAnime(found);
+                }}
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
+              >
+                {items.slice(0, 120).map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {formatItemOptionLabel(it)}
+                  </option>
+                ))}
+              </select>
+
               <div>
-                <label className="mb-1 block text-xs font-bold">نص السؤال</label>
+                <label className="mb-1 block text-xs font-bold">الرأي الجدلي الساخن (Hot Take)</label>
                 <textarea
                   rows={2}
-                  value={triviaQuestion}
-                  onChange={(e) => setTriviaQuestion(e.target.value)}
+                  value={httHotTake}
+                  onChange={(e) => setHttHotTake(e.target.value)}
                   className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
                 />
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-xs font-bold">الخيارات والإجابة الصحيحة</label>
-                {(triviaMode === 'true_false' ? [0, 1] : [0, 1, 2, 3]).map((idx) => (
-                  <div key={idx} className="flex items-center gap-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold">
+                  مقياس حرارة الجدل في شريحة الحكم ({httMeterScore} / 10)
+                </label>
+                <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 sm:gap-1">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((val) => (
                     <button
+                      key={val}
                       type="button"
-                      onClick={() => setTriviaCorrectIdx(idx)}
-                      className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-bold font-mono-nums ${
-                        triviaCorrectIdx === idx
-                          ? 'border-emerald-500 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                          : 'border-[#101318]/12 text-[#646B7A] dark:border-white/12'
+                      onClick={() => setHttMeterScore(val)}
+                      className={`min-h-[42px] sm:min-h-0 rounded-md py-2 sm:py-1.5 font-mono-nums text-xs sm:text-[11px] font-extrabold border transition-colors ${
+                        httMeterScore === val
+                          ? 'border-[#E60066] bg-[#E60066] text-white'
+                          : val <= httMeterScore
+                            ? 'border-amber-500/45 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'border-[#101318]/12 dark:border-white/12'
                       }`}
                     >
-                      {triviaMode === 'true_false' ? (idx === 0 ? 'صح' : 'خطأ') : ['A', 'B', 'C', 'D'][idx]}{' '}
-                      {triviaCorrectIdx === idx ? '✓' : ''}
+                      {val}
                     </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2">
+                <textarea
+                  rows={2}
+                  value={httDefense}
+                  onChange={(e) => setHttDefense(e.target.value)}
+                  placeholder="حجة الدفاع (منطقي)"
+                  className="w-full rounded-lg border border-emerald-500/35 bg-emerald-500/5 px-3 py-2 text-xs"
+                />
+                <textarea
+                  rows={2}
+                  value={httProsecution}
+                  onChange={(e) => setHttProsecution(e.target.value)}
+                  placeholder="حجة المعارضة (جريمة بحق الأنمي)"
+                  className="w-full rounded-lg border border-rose-500/35 bg-rose-500/5 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <input
+                type="text"
+                value={httVerdict}
+                onChange={(e) => setHttVerdict(e.target.value)}
+                placeholder="حكم المحكمة النهائي"
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+              />
+            </div>
+          )}
+
+          {/* Creative Game 4: Who Am I? (5 Progressive Clue Cards) */}
+          {puzzleTab === 'who_am_i_cards' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold">الأنمي السري المطلوب كشفه</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (items.length === 0) return;
+                    const pick = items[Math.floor(Math.random() * Math.min(items.length, 40))];
+                    applySmartWhoAmIForAnime(pick);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
+                >
+                  <Shuffle className="h-3 w-3" />
+                  <span>أنمي عشوائي</span>
+                </button>
+              </div>
+
+              <select
+                value={whoamiAnime?.id ?? ''}
+                onChange={(e) => {
+                  const found = itemMap.get(Number(e.target.value));
+                  if (found) applySmartWhoAmIForAnime(found);
+                }}
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#101318]"
+              >
+                {items.slice(0, 120).map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {formatItemOptionLabel(it)}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                value={whoamiPrompt}
+                onChange={(e) => setWhoamiPrompt(e.target.value)}
+                placeholder="عنوان التحدي"
+                className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
+              />
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold">التلميحات الخمسة (من الأصعب 5 نقاط للأسهل نقطة 1)</label>
+                {(['5 نقاط', '4 نقاط', '3 نقاط', 'نقطتان', 'نقطة 1'] as const).map((ptsLabel, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <span className="shrink-0 w-14 text-center rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-1.5 py-1.5 text-[10px] font-extrabold text-[#9A721E] dark:text-[#F2D27A]">
+                      {ptsLabel}
+                    </span>
                     <input
                       type="text"
-                      value={triviaOptions[idx] ?? ''}
+                      value={whoamiClues[idx] ?? ''}
                       onChange={(e) =>
-                        setTriviaOptions((prev) => {
-                          const next = [...prev];
+                        setWhoamiClues((prev) => {
+                          const next = [...prev] as [string, string, string, string, string];
                           next[idx] = e.target.value;
                           return next;
                         })
@@ -2584,16 +3057,6 @@ export function AdminPuzzleGameStudio({
                     />
                   </div>
                 ))}
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold">تفسير الإجابة (يظهر في الشريحة الثانية)</label>
-                <textarea
-                  rows={2}
-                  value={triviaExplanation}
-                  onChange={(e) => setTriviaExplanation(e.target.value)}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs dark:border-white/15 dark:bg-[#101318]"
-                />
               </div>
             </div>
           )}
@@ -2618,12 +3081,12 @@ export function AdminPuzzleGameStudio({
               </span>
             </button>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => handleDownloadSlide('question')}
                 disabled={!renderedPair || rendering}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 px-3 py-2 text-xs font-bold hover:border-[#E60066] dark:border-white/15"
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 px-3 py-2 text-xs font-bold hover:border-[#E60066] dark:border-white/15"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>تحميل السؤال فقط</span>
@@ -2632,7 +3095,7 @@ export function AdminPuzzleGameStudio({
                 type="button"
                 onClick={() => handleDownloadSlide('answer')}
                 disabled={!renderedPair || rendering}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300"
               >
                 <Eye className="h-3.5 w-3.5" />
                 <span>تحميل الإجابة فقط</span>
@@ -2677,14 +3140,14 @@ export function AdminPuzzleGameStudio({
         <div
           className={`${
             focusMode ? 'xl:col-span-12' : 'xl:col-span-7 xl:sticky xl:top-20'
-          } order-1 xl:order-2 min-w-0 max-w-full flex flex-col items-center rounded-2xl border border-[#101318]/10 bg-[#EBEEF3] p-3.5 sm:p-7 dark:border-white/10 dark:bg-[#14171F]`}
+          } order-1 xl:order-2 min-w-0 max-w-full flex flex-col items-center rounded-2xl border border-[#101318]/10 bg-[#EBEEF3] p-2.5 sm:p-5 lg:p-7 dark:border-white/10 dark:bg-[#14171F]`}
         >
-          <div className="mb-4 flex flex-wrap w-full items-center justify-between gap-2.5">
-            <div className="inline-flex items-center gap-1 rounded-xl bg-white p-1 dark:bg-[#181B22]">
+          <div className="mb-3 sm:mb-4 flex flex-wrap w-full items-center justify-between gap-2">
+            <div className="inline-flex w-full sm:w-auto items-center gap-1 rounded-xl bg-white p-1 dark:bg-[#181B22]">
               <button
                 type="button"
                 onClick={() => setActiveSlideRole('question')}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                className={`min-h-[42px] sm:min-h-0 flex-1 sm:flex-initial rounded-lg px-3.5 py-2 sm:py-1.5 text-xs font-bold transition-colors ${
                   activeSlideRole === 'question'
                     ? 'bg-[#E60066] text-white'
                     : 'text-[#434956] dark:text-[#BEBBB5]'
@@ -2695,7 +3158,7 @@ export function AdminPuzzleGameStudio({
               <button
                 type="button"
                 onClick={() => setActiveSlideRole('answer')}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                className={`min-h-[42px] sm:min-h-0 flex-1 sm:flex-initial rounded-lg px-3.5 py-2 sm:py-1.5 text-xs font-bold transition-colors ${
                   activeSlideRole === 'answer'
                     ? 'bg-emerald-600 text-white'
                     : 'text-[#434956] dark:text-[#BEBBB5]'
@@ -2747,7 +3210,7 @@ export function AdminPuzzleGameStudio({
           </div>
 
           {loadingSeason ? (
-            <div className="flex h-[320px] sm:h-[520px] w-full max-w-[440px] animate-pulse items-center justify-center rounded-2xl bg-white/60 dark:bg-white/[0.04]">
+            <div className="flex h-[280px] sm:h-[460px] w-full max-w-[440px] animate-pulse items-center justify-center rounded-2xl bg-white/60 dark:bg-white/[0.04]">
               <span className="text-xs font-semibold text-[#646B7A]">
                 {seasonMode === 'all' ? 'جارٍ تجميع أنميات كل المواسم...' : 'جارٍ تحميل الموسم...'}
               </span>
@@ -2758,7 +3221,7 @@ export function AdminPuzzleGameStudio({
                 <img
                   src={activePreviewUrl}
                   alt={activeSlideRole === 'question' ? 'معاينة سؤال اللغز' : 'معاينة إجابة اللغز'}
-                  className={`${focusMode ? 'max-h-[70vh] md:max-h-[78vh]' : 'max-h-[54vh] md:max-h-[70vh]'} block h-auto max-w-full w-auto object-contain`}
+                  className={`${focusMode ? 'studio-preview-img-focus' : 'studio-preview-img'} block h-auto max-w-full w-auto object-contain`}
                 />
                 {showSafeZones && (
                   <div
@@ -2841,7 +3304,7 @@ export function AdminPuzzleGameStudio({
               )}
             </div>
           ) : (
-            <div className="flex h-[320px] sm:h-[480px] w-full max-w-[440px] items-center justify-center rounded-2xl border border-dashed border-[#101318]/20 text-xs text-[#646B7A] dark:border-white/15">
+            <div className="flex h-[280px] sm:h-[440px] w-full max-w-[440px] items-center justify-center rounded-2xl border border-dashed border-[#101318]/20 text-xs text-[#646B7A] dark:border-white/15">
               <span>اختر نوع اللعبة للبدء</span>
             </div>
           )}
@@ -2868,31 +3331,56 @@ export function AdminPuzzleGameStudio({
               );
             })}
           </div>
-        </div>
-      </div>
 
-      {/* Mobile Sticky Bottom Export & Queue Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#101318]/12 bg-white/95 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)] backdrop-blur-md dark:border-white/12 dark:bg-[#181B22]/95 md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => handleDownloadSlide(activeSlideRole)}
-            disabled={!renderedPair || rendering}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 py-2.5 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
-          >
-            <Download className="h-4 w-4 shrink-0" />
-            <span className="truncate">
-              {activeSlideRole === 'question' ? 'حفظ السؤال' : 'حفظ الإجابة'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void quickEnqueueRef.current?.()}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-3 py-2.5 text-xs font-bold text-[#9A721E] dark:text-[#F2D27A] whitespace-nowrap"
-          >
-            <CalendarClock className="h-4 w-4 shrink-0" />
-            <span>إضافة للطابور</span>
-          </button>
+          {/* Mobile & Tablet Quick Save, ZIP & Queue Dock (replaces bottom-bar overlap) */}
+          <div className="mt-3 w-full space-y-2 border-t border-[#101318]/10 pt-3 xl:hidden dark:border-white/10">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleDownloadSlide(activeSlideRole)}
+                disabled={!renderedPair || rendering}
+                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 py-2 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {activeSlideRole === 'question' ? 'حفظ السؤال (PNG)' : 'حفظ الإجابة (PNG)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDownloadPairedZip()}
+                disabled={!renderedPair || rendering || zipExporting}
+                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/55 bg-[#D4AF37]/15 px-3 py-2 text-xs font-extrabold text-[#9A721E] transition-colors hover:bg-[#D4AF37]/25 disabled:opacity-60 dark:text-[#F2D27A] whitespace-nowrap"
+              >
+                <FolderArchive className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {zipExporting ? 'جارٍ الضغط...' : 'السؤال + الإجابة ZIP'}
+                </span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveSlideRole((prev) => (prev === 'question' ? 'answer' : 'question'))
+                }
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 bg-white px-3 py-2 text-xs font-bold text-[#101318] transition-colors hover:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
+              >
+                <Eye className="h-4 w-4 shrink-0 text-[#E60066]" />
+                <span>
+                  {activeSlideRole === 'question' ? 'عرض شريحة الإجابة' : 'عرض شريحة السؤال'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void quickEnqueueRef.current?.()}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/12 bg-white px-3 py-2 text-xs font-bold text-[#434956] transition-colors hover:border-[#D4AF37] dark:border-white/12 dark:bg-[#181B22] dark:text-[#F2D27A] whitespace-nowrap"
+              >
+                <CalendarClock className="h-4 w-4 shrink-0 text-[#D4AF37]" />
+                <span>إضافة للطابور</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

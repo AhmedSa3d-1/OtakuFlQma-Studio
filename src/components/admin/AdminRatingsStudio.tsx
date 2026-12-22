@@ -80,6 +80,11 @@ import {
   type EpisodeScorePoint,
   type SeasonEpisodesChartConfig,
 } from '../../utils/seasonEpisodesChartRenderer';
+import {
+  fetchAnimeEpisodeScoresFree,
+  fetchRandomAniListAnime,
+  pickRandomItems,
+} from '../../utils/studioSmartFill';
 
 interface AdminRatingsStudioProps {
   seasons: SeasonOption[];
@@ -465,6 +470,7 @@ export function AdminRatingsStudio({
   ]);
 
   const styleHistory = useStudioUndoHistory(style, setStyle, { limit: 25 });
+  const [smartFillLoading, setSmartFillLoading] = useState(false);
 
   // Preview & Export
   const [rendering, setRendering] = useState(false);
@@ -1166,6 +1172,365 @@ export function AdminRatingsStudio({
     }
   };
 
+  const smartFillRatingsMeta = useMemo((): {
+    label: string;
+    subtitle: string;
+  } => {
+    switch (studioMode) {
+      case 'single':
+        return {
+          label: 'جلب أنمي عشوائي بتقييماته الحقيقية',
+          subtitle: 'يختار أنمي عشوائياً من AniList/الكتالوج ويجلب تقييمات AniList وMAL وIMDb تلقائياً.',
+        };
+      case 'versus':
+        return {
+          label: 'مواجهة عشوائية + جلب تقييمات الطرفين',
+          subtitle: 'ينتقي عملين متنافسين ويجلب تقييمات المنصات العالمية لكليهما فوراً.',
+        };
+      case 'top5_carousel':
+        return {
+          label: 'توليد توب 5 عشوائي + جلب تقييمات IMDb',
+          subtitle: 'ينتقي 5 أنميات مميزة في الشرائح ويجلب لها تقييمات IMDb الحقيقية.',
+        };
+      case 'stacked_list':
+        return {
+          label: 'ملء قائمة عشوائية وجلب تقييمات المنصة',
+          subtitle: 'يملأ القائمة من AniList أو الموسم ويجلب التقييمات والأصوات تلقائياً.',
+        };
+      case 'season_episodes_chart':
+        return {
+          label: 'جلب منحنى حلقات أنمي عشوائي',
+          subtitle: 'يختار أنمي ويجلب تقييمات الحلقات حلقة بحلقة أو يبني المنحنى حسب تقييمه الفعلي.',
+        };
+      default:
+        return {
+          label: 'ملء عشوائي من المصادر',
+          subtitle: 'تعبئة تلقائية متكاملة للقالب الحالي.',
+        };
+    }
+  }, [studioMode]);
+
+  const handleSmartFillRatings = useCallback(async () => {
+    setSmartFillLoading(true);
+    try {
+      if (studioMode === 'single') {
+        const remotePool = await fetchRandomAniListAnime({
+          filter: Math.random() > 0.45 ? 'top_rated' : 'popular',
+          excludeIds: selectedAnimeId ? [selectedAnimeId] : [],
+          count: 4,
+        });
+        const pickedRemote = remotePool[0];
+        if (pickedRemote) {
+          const localMatch = items.find((c) => c.id === pickedRemote.id);
+          const primaryTitle = localMatch ? getDisplayTitle(localMatch).primary : pickedRemote.titlePrimary;
+          const engTitle = pickedRemote.titleEnglish || pickedRemote.titleRomaji || primaryTitle;
+          setSelectedAnimeId(pickedRemote.id);
+          setSelectedMalId(pickedRemote.idMal);
+          setAnimeTitle(primaryTitle);
+          setEnglishTitle(engTitle);
+          setPosterUrl(pickedRemote.coverImage || localMatch?.coverImage || '');
+          setBannerUrl(pickedRemote.bannerImage || localMatch?.bannerImage || '');
+          setFormatLabel(pickedRemote.format || 'TV');
+          setYearLabel(pickedRemote.year ? String(pickedRemote.year) : '');
+          setStudioName(pickedRemote.studio || localMatch?.studios[0] || '');
+          setEpisodesLabel(pickedRemote.episodes ? `${pickedRemote.episodes} حلقة` : '');
+          if (pickedRemote.averageScore) {
+            setAnilistScoreRaw(pickedRemote.averageScore.toFixed(1));
+          }
+          setAnilistVotes(formatCompactCount(pickedRemote.popularity));
+          await handleFetchAllFreeRatings(
+            {
+              anilistId: pickedRemote.id,
+              malId: pickedRemote.idMal,
+              title: engTitle,
+              year: pickedRemote.year,
+            },
+            false
+          );
+          return;
+        }
+        const localFallback =
+          pickRandomItems(items.slice(0, Math.min(items.length, 40)), 1, (x) => x.id === selectedAnimeId)[0] ??
+          items[0];
+        if (localFallback) {
+          applyAnimeItem(localFallback, true);
+          onToast('success', `تم اختيار "${getDisplayTitle(localFallback).primary}" وجلب تقييماته.`);
+        }
+        return;
+      }
+
+      if (studioMode === 'versus') {
+        const remotePair = await fetchRandomAniListAnime({
+          filter: 'top_rated',
+          excludeIds: [vsIdA ?? 0, vsIdB ?? 0].filter(Boolean),
+          count: 4,
+        });
+        let itemA: AnimeItem | null = null;
+        let itemB: AnimeItem | null = null;
+        if (remotePair.length >= 2) {
+          const [a, b] = remotePair;
+          const localA = items.find((c) => c.id === a.id);
+          const localB = items.find((c) => c.id === b.id);
+          const entryA: VersusAnimeEntry = {
+            title: localA ? getDisplayTitle(localA).primary : a.titlePrimary,
+            englishTitle: a.titleEnglish || a.titleRomaji || undefined,
+            posterImageUrl: a.coverImage || localA?.coverImage || null,
+            studioName: a.studio || localA?.studios[0] || undefined,
+            yearLabel: a.year ? String(a.year) : undefined,
+            anilist: a.averageScore,
+            mal: localA?.crossSource?.malScore ?? null,
+            imdb: null,
+          };
+          const entryB: VersusAnimeEntry = {
+            title: localB ? getDisplayTitle(localB).primary : b.titlePrimary,
+            englishTitle: b.titleEnglish || b.titleRomaji || undefined,
+            posterImageUrl: b.coverImage || localB?.coverImage || null,
+            studioName: b.studio || localB?.studios[0] || undefined,
+            yearLabel: b.year ? String(b.year) : undefined,
+            anilist: b.averageScore,
+            mal: localB?.crossSource?.malScore ?? null,
+            imdb: null,
+          };
+          setVsIdA(a.id);
+          setVsIdB(b.id);
+          setVsEntryA(entryA);
+          setVsEntryB(entryB);
+
+          const [rA, rB] = await Promise.all([
+            fetchFreeAnimeRatings({ anilistId: a.id, malId: a.idMal, title: a.titleEnglish || a.titlePrimary, year: a.year }).catch(() => null),
+            fetchFreeAnimeRatings({ anilistId: b.id, malId: b.idMal, title: b.titleEnglish || b.titlePrimary, year: b.year }).catch(() => null),
+          ]);
+          if (rA) {
+            setVsEntryA((p) => ({
+              ...p,
+              anilist: rA.anilist.score ?? p.anilist,
+              mal: rA.mal.score ?? p.mal,
+              imdb: rA.imdb.rating ?? p.imdb,
+            }));
+          }
+          if (rB) {
+            setVsEntryB((p) => ({
+              ...p,
+              anilist: rB.anilist.score ?? p.anilist,
+              mal: rB.mal.score ?? p.mal,
+              imdb: rB.imdb.rating ?? p.imdb,
+            }));
+          }
+          onToast('success', `مواجهة جديدة: ${entryA.title} ضد ${entryB.title} مع التقييمات.`);
+          return;
+        }
+        const localPair = pickRandomItems(items.slice(0, Math.min(items.length, 35)), 2);
+        itemA = localPair[0] ?? null;
+        itemB = localPair[1] ?? null;
+        if (itemA && itemB) {
+          applyVersusAnime('A', itemA);
+          applyVersusAnime('B', itemB);
+          onToast('success', 'تم اختيار مواجهة عشوائية من الكتالوج.');
+        }
+        return;
+      }
+
+      if (studioMode === 'top5_carousel') {
+        const pool = sortedByScore.slice(0, Math.min(sortedByScore.length, 24));
+        const picked = pickRandomItems(pool, 5);
+        if (picked.length >= 2) {
+          const ordered = [...picked].sort((a, b) => computeAnimeSortScore(b) - computeAnimeSortScore(a));
+          setTop5CustomIds(ordered.map((x) => x.id));
+          setTop5SlideIdx(0);
+          setTop5Title(
+            seasonMode === 'all'
+              ? 'مختارات التوب 5 — الأعلى تقييماً'
+              : `توب 5 مختار — ${selectedSeason?.labelAr || 'الموسم الحالي'}`
+          );
+          const nextMap: Record<number, number> = { ...top5ImdbMap };
+          let found = 0;
+          for (const a of ordered) {
+            const q = a.title.english || a.title.romaji || getDisplayTitle(a).primary;
+            const yr = String(a.startDate.year || a.seasonYear || '');
+            try {
+              const res = await fetchLiveImdbRating(q, yr);
+              if (res.found && typeof res.rating === 'number' && res.rating > 0) {
+                nextMap[a.id] = res.rating;
+                found += 1;
+              }
+            } catch {
+              // ignore individual failure
+            }
+          }
+          setTop5ImdbMap(nextMap);
+          onToast(
+            'success',
+            found > 0
+              ? `تم تجهيز 5 أنميات وتحديث IMDb لـ ${found} منها.`
+              : 'تم تجهيز 5 أنميات جديدة في التوب 5.'
+          );
+        }
+        return;
+      }
+
+      if (studioMode === 'stacked_list') {
+        const targetCount = stackedPreset === 'top10_capsules' ? 10 : stackedPreset === 'year_votes_stack' ? 4 : 5;
+        const remoteList = await fetchRandomAniListAnime({
+          filter: stackedPlatform === 'anilist' ? 'top_rated' : 'popular',
+          count: targetCount,
+        });
+
+        let baseRows: Array<{
+          row: StackedRatingsRowItem;
+          anilistId?: number;
+          malId?: number | null;
+          searchTitle: string;
+          year?: number | null;
+        }> = [];
+
+        if (remoteList.length >= Math.min(4, targetCount)) {
+          baseRows = remoteList.slice(0, targetCount).map((m, idx) => {
+            const localMatch = items.find((c) => c.id === m.id);
+            const title = localMatch ? getDisplayTitle(localMatch).primary : m.titlePrimary;
+            return {
+              row: {
+                id: `row_${m.id}_${Date.now()}_${idx}`,
+                title,
+                subtitle: m.studio || localMatch?.studios[0] || '',
+                imageUrl: m.bannerImage || m.coverImage || localMatch?.coverImage || null,
+                yearLabel: m.year ? String(m.year) : '',
+                score: m.averageScore,
+                votesText: formatCompactCount(m.popularity).replace(' تقييم', ''),
+              },
+              anilistId: m.id,
+              malId: m.idMal,
+              searchTitle: m.titleEnglish || m.titleRomaji || title,
+              year: m.year,
+            };
+          });
+        } else {
+          const pickedLocal = pickRandomItems(sortedByScore.slice(0, Math.min(sortedByScore.length, 32)), targetCount);
+          baseRows = pickedLocal.map((a, idx) => ({
+            row: {
+              id: `row_${a.id}_${Date.now()}_${idx}`,
+              title: getDisplayTitle(a).primary,
+              subtitle: a.studios[0] || '',
+              imageUrl: a.bannerImage || a.coverImage || null,
+              yearLabel: String(a.startDate.year || a.seasonYear || ''),
+              score: stackedPlatform === 'anilist' ? normalizeAnimeAniListScore(a) : a.crossSource?.malScore ?? normalizeAnimeAniListScore(a),
+              votesText: formatCompactCount(a.crossSource?.malScoredBy ?? a.popularity).replace(' تقييم', ''),
+            },
+            anilistId: a.id,
+            malId: a.malId,
+            searchTitle: a.title.english || a.title.romaji || getDisplayTitle(a).primary,
+            year: a.startDate.year || a.seasonYear,
+          }));
+        }
+
+        const initialRows = baseRows.map((b) => b.row);
+        setStackedRows(initialRows);
+
+        const enriched = await Promise.all(
+          baseRows.map(async (entry) => {
+            try {
+              const r = await fetchFreeAnimeRatings({
+                anilistId: entry.anilistId,
+                malId: entry.malId,
+                title: entry.searchTitle,
+                year: entry.year,
+              });
+              const liveScore =
+                stackedPlatform === 'imdb'
+                  ? r.imdb.rating ?? entry.row.score
+                  : stackedPlatform === 'mal'
+                    ? r.mal.score ?? entry.row.score
+                    : r.anilist.score ?? entry.row.score;
+              const liveVotes =
+                stackedPlatform === 'imdb'
+                  ? r.imdb.votesFormatted
+                  : stackedPlatform === 'mal'
+                    ? r.mal.votesFormatted
+                    : r.anilist.votesFormatted;
+              return {
+                ...entry.row,
+                score: liveScore,
+                votesText: liveVotes ? liveVotes.replace(' تقييم', '') : entry.row.votesText,
+              };
+            } catch {
+              return entry.row;
+            }
+          })
+        );
+
+        enriched.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+        setStackedRows(enriched);
+        onToast('success', `تمت تعبئة ${enriched.length} صفوف وتحديث التقييمات من المصادر.`);
+        return;
+      }
+
+      if (studioMode === 'season_episodes_chart') {
+        const remotePool = await fetchRandomAniListAnime({ filter: 'top_rated', count: 6 });
+        const candidate =
+          remotePool.find((m) => m.titlePrimary !== chartAnimeTitle && (!m.episodes || m.episodes >= 6)) ??
+          remotePool[0];
+        if (candidate) {
+          const localMatch = items.find((c) => c.id === candidate.id);
+          const displayTitle = localMatch ? getDisplayTitle(localMatch).primary : candidate.titlePrimary;
+          const epRes = await fetchAnimeEpisodeScoresFree({
+            malId: candidate.idMal,
+            title: candidate.titleEnglish || candidate.titleRomaji || candidate.titlePrimary,
+            anilistScore: candidate.averageScore,
+            episodesCount: candidate.episodes,
+          });
+          setChartAnimeTitle(displayTitle);
+          setChartImageUrl(candidate.bannerImage || candidate.coverImage || '');
+          setChartPlatform(epRes.fromLiveApi ? 'MyAnimeList' : 'IMDb');
+          setChartSubtitle(
+            epRes.fromLiveApi ? 'تقييمات الحلقات الفعلية (حلقة بحلقة)' : 'منحنى تقييم الحلقات عبر الموسم'
+          );
+          setChartEpisodes(epRes.episodes);
+          onToast(
+            'success',
+            epRes.fromLiveApi
+              ? `تم جلب تقييمات الحلقات الفعلية لأنمي "${displayTitle}".`
+              : `تم تجهيز منحنى حلقات "${displayTitle}".`
+          );
+          return;
+        }
+        const fallbackLocal = pickRandomItems(items.slice(0, 30), 1)[0];
+        if (fallbackLocal) {
+          const displayTitle = getDisplayTitle(fallbackLocal).primary;
+          const epRes = await fetchAnimeEpisodeScoresFree({
+            malId: fallbackLocal.malId,
+            title: fallbackLocal.title.english || fallbackLocal.title.romaji || displayTitle,
+            anilistScore: normalizeAnimeAniListScore(fallbackLocal),
+            episodesCount: fallbackLocal.episodes,
+          });
+          setChartAnimeTitle(displayTitle);
+          setChartImageUrl(fallbackLocal.bannerImage || fallbackLocal.coverImage || '');
+          setChartEpisodes(epRes.episodes);
+          onToast('success', `تم تجهيز منحنى حلقات "${displayTitle}".`);
+        }
+      }
+    } catch (err) {
+      onToast('error', (err as Error).message || 'تعذر الملء العشوائي للتقييمات.');
+    } finally {
+      setSmartFillLoading(false);
+    }
+  }, [
+    studioMode,
+    selectedAnimeId,
+    items,
+    handleFetchAllFreeRatings,
+    applyAnimeItem,
+    onToast,
+    vsIdA,
+    vsIdB,
+    applyVersusAnime,
+    sortedByScore,
+    seasonMode,
+    selectedSeason,
+    top5ImdbMap,
+    stackedPreset,
+    stackedPlatform,
+    chartAnimeTitle,
+  ]);
+
   const buildStackedConfig = useCallback(
     (targetAspect: SocialAspectPreset): StackedRatingsListConfig => ({
       preset: stackedPreset,
@@ -1679,26 +2044,26 @@ export function AdminRatingsStudio({
   const totalTop5Slides = Math.max(1, top5Items.length + 1);
 
   return (
-    <div className="min-w-0 space-y-6 pb-24 md:pb-0">
+    <div className="min-w-0 space-y-4 sm:space-y-6 pb-4 md:pb-0">
       {/* Studio Header */}
-      <div className="flex flex-col gap-4 border-b border-[#101318]/10 pb-5 dark:border-white/10">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-xl font-extrabold text-[#101318] dark:text-white flex items-center gap-2">
-              <Star className="h-5 w-5 text-[#F5C518] fill-[#F5C518]" />
+      <div className="flex flex-col gap-3 sm:gap-4 border-b border-[#101318]/10 pb-3.5 sm:pb-5 dark:border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#101318] dark:text-white flex items-center gap-2">
+              <Star className="h-5 w-5 shrink-0 text-[#F5C518] fill-[#F5C518]" />
               <span>صانع صور تقييمات الأنمي (AniList · MAL · IMDb)</span>
             </h1>
-            <p className="mt-1 text-xs text-[#4B5563] dark:text-[#BEBBB5]">
+            <p className="mt-1 hidden text-xs text-[#4B5563] sm:block dark:text-[#BEBBB5]">
               جلب تلقائي لتقييمات IMDb + منصات إضافية (Crunchyroll &amp; Rotten Tomatoes) + مقارنة VS + كاروسيل توب 5.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border border-[#101318]/12 bg-[#F6F7F9] p-1 dark:border-white/12 dark:bg-[#101318]">
               <button
                 type="button"
                 onClick={() => setSeasonMode('single')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                className={`min-h-[38px] sm:min-h-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                   seasonMode === 'single'
                     ? 'bg-[#E60066] text-white'
                     : 'text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-white'
@@ -1709,7 +2074,7 @@ export function AdminRatingsStudio({
               <button
                 type="button"
                 onClick={() => setSeasonMode('all')}
-                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                className={`min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                   seasonMode === 'all'
                     ? 'bg-[#E60066] text-white'
                     : 'text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-white'
@@ -1724,7 +2089,7 @@ export function AdminRatingsStudio({
               <select
                 value={seasonKey}
                 onChange={(e) => setSeasonKey(e.target.value)}
-                className="min-h-[40px] rounded-xl border border-[#101318]/15 bg-white px-3 py-2 text-xs font-semibold text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                className="min-h-[42px] flex-1 sm:flex-none rounded-xl border border-[#101318]/15 bg-white px-3 py-2 text-xs font-semibold text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
               >
                 {seasons.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -1737,7 +2102,7 @@ export function AdminRatingsStudio({
         </div>
 
         {/* Mode Switcher Strip */}
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
           {MODE_OPTIONS.map(({ id, label, subtitle, Icon }) => (
             <button
               key={id}
@@ -1746,7 +2111,7 @@ export function AdminRatingsStudio({
                 setStudioMode(id);
                 if (id === 'top5_carousel') setTop5SlideIdx(0);
               }}
-              className={`inline-flex min-h-[48px] shrink-0 items-center gap-2.5 rounded-xl border px-4 py-2 text-right transition-colors ${
+              className={`inline-flex min-h-[48px] shrink-0 items-center gap-2.5 rounded-xl border px-3.5 sm:px-4 py-2 text-right transition-colors ${
                 studioMode === id
                   ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#8A6510] dark:text-[#F2D27A]'
                   : 'border-[#101318]/12 bg-white text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]'
@@ -1764,13 +2129,13 @@ export function AdminRatingsStudio({
         {/* Single-mode Layout Strip + Live Average */}
         {studioMode === 'single' && (
           <>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
               {LAYOUT_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setLayout(opt.id)}
-                  className={`min-h-[42px] shrink-0 rounded-xl border px-3 py-1.5 text-right transition-colors ${
+                  className={`min-h-[44px] shrink-0 rounded-xl border px-3 py-1.5 text-right transition-colors ${
                     layout === opt.id
                       ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
                       : 'border-[#101318]/12 bg-white text-[#434956] hover:border-[#D4AF37]/60 dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]'
@@ -1782,8 +2147,8 @@ export function AdminRatingsStudio({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#101318]/10 bg-[#F6F7F9] px-3.5 py-2.5 text-xs dark:border-white/10 dark:bg-[#181B22]">
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-[#101318]/10 bg-[#F6F7F9] px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs dark:border-white/10 dark:bg-[#181B22]">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <span className="font-bold text-[#101318] dark:text-white">المتوسط الموحّد الحالي:</span>
                 <span
                   className="font-mono-nums rounded-lg bg-[#101318] px-2.5 py-1 text-sm font-black dark:bg-black/60"
@@ -1795,12 +2160,12 @@ export function AdminRatingsStudio({
                   {verdictOverride.trim() || liveVerdict.label}
                 </span>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold text-[#434956] dark:text-[#BEBBB5]">
+              <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-2 text-[11px] font-bold text-[#434956] dark:text-[#BEBBB5]">
                 <input
                   type="checkbox"
                   checked={autoFetchImdb}
                   onChange={(e) => setAutoFetchImdb(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#F5C518]"
+                  className="h-4 w-4 accent-[#F5C518]"
                 />
                 <span>جلب التقييمات تلقائياً (AniList · MAL · IMDb) عند الاختيار</span>
               </label>
@@ -1827,25 +2192,55 @@ export function AdminRatingsStudio({
             onRedo={styleHistory.redo}
             contentSlot={
               <div className="space-y-4">
+                {/* Per-Mode Contextual Smart Random Fill & Live Ratings Fetch */}
+                <div className="rounded-xl border border-[#D4AF37]/45 bg-gradient-to-l from-[#D4AF37]/12 via-[#E60066]/8 to-transparent p-3 dark:from-[#D4AF37]/15 dark:via-[#E60066]/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-extrabold text-[#101318] dark:text-white flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
+                        <span>ملء عشوائي / جلب ذكي من المصادر</span>
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-[#4B5563] dark:text-[#BEBBB5]">
+                        {smartFillRatingsMeta.subtitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleSmartFillRatings()}
+                      disabled={smartFillLoading}
+                      className="inline-flex min-h-[42px] sm:min-h-[38px] w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#101318] px-3 py-2 text-[11px] font-extrabold text-[#F2D27A] shadow-sm transition hover:bg-[#1E2430] disabled:opacity-60 dark:bg-[#D4AF37] dark:text-[#101318] dark:hover:bg-[#E7C658]"
+                    >
+                      {smartFillLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      <span>{smartFillLoading ? 'جارٍ الجلب...' : smartFillRatingsMeta.label}</span>
+                    </button>
+                  </div>
+                </div>
+
                 {/* === MODE: SEASON EPISODES CHART === */}
                 {studioMode === 'season_episodes_chart' && (
                   <div className="space-y-3.5">
                     <GlobalAnimeSearchBox
                       internalCatalog={items}
                       placeholder="ابحث عن أنمي لتعبئة الاسم والصورة تلقائياً..."
-                      onSelect={(res) => {
-                        setChartAnimeTitle(res.titlePrimary || res.titleEnglish);
+                      onSelect={async (res) => {
+                        const titleText = res.titlePrimary || res.titleEnglish;
+                        setChartAnimeTitle(titleText);
                         setChartImageUrl(res.bannerImage || res.coverImage || '');
-                        if (res.episodes && res.episodes >= 1 && res.episodes <= 24) {
-                          const base = res.anilistScore ? Math.max(5.5, res.anilistScore / 10) : 8.2;
-                          setChartEpisodes(
-                            Array.from({ length: res.episodes }, (_, i) => ({
-                              episode: i + 1,
-                              score: Math.min(9.9, Math.max(5, Number((base + ((i % 4) - 1.2) * 0.2).toFixed(1)))),
-                            }))
-                          );
+                        onToast('success', `تم اختيار "${titleText}" — جارٍ جلب منحنى الحلقات...`);
+                        const epRes = await fetchAnimeEpisodeScoresFree({
+                          malId: res.idMal,
+                          title: res.titleEnglish || res.titleRomaji || titleText,
+                          anilistScore: res.anilistScore,
+                          episodesCount: res.episodes,
+                        });
+                        setChartEpisodes(epRes.episodes);
+                        if (epRes.fromLiveApi) {
+                          setChartPlatform('MyAnimeList');
                         }
-                        onToast('success', `تم اختيار "${res.titlePrimary || res.titleEnglish}" للمنحنى.`);
                       }}
                     />
 
@@ -1892,7 +2287,7 @@ export function AdminRatingsStudio({
                             { episode: (prev[prev.length - 1]?.episode ?? 0) + 1, score: 8.5 },
                           ])
                         }
-                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg bg-[#E60066] px-3 text-xs font-bold text-white"
+                        className="inline-flex min-h-[44px] sm:min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg bg-[#E60066] px-3 text-xs font-bold text-white"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>إضافة حلقة</span>
@@ -1902,7 +2297,7 @@ export function AdminRatingsStudio({
                         onClick={() =>
                           setChartEpisodes((prev) => (prev.length > 2 ? prev.slice(0, -1) : prev))
                         }
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg border border-rose-500/40 px-3 text-xs font-bold text-rose-600 dark:text-rose-400"
+                        className="inline-flex min-h-[44px] sm:min-h-[40px] items-center justify-center gap-1 rounded-lg border border-rose-500/40 px-3 text-xs font-bold text-rose-600 dark:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>حذف الأخيرة</span>
@@ -1913,7 +2308,7 @@ export function AdminRatingsStudio({
                       {chartEpisodes.map((ep, idx) => (
                         <div
                           key={`${ep.episode}-${idx}`}
-                          className="flex items-center gap-2 rounded-lg bg-white px-2.5 py-2 dark:bg-[#181B22]"
+                          className="flex min-h-[44px] items-center gap-2 rounded-lg bg-white px-2.5 py-2 dark:bg-[#181B22]"
                         >
                           <span className="w-10 shrink-0 text-[11px] font-extrabold text-[#E60066]">
                             ح {ep.episode}
@@ -1944,7 +2339,7 @@ export function AdminRatingsStudio({
                                 prev.map((item, i) => (i === idx ? { ...item, score: val } : item))
                               );
                             }}
-                            className="min-h-[38px] w-16 rounded-md border border-[#101318]/15 bg-[#F6F7F9] px-1.5 text-center font-mono-nums text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                            className="min-h-[42px] sm:min-h-[38px] w-16 rounded-md border border-[#101318]/15 bg-[#F6F7F9] px-1.5 text-center font-mono-nums text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                           />
                         </div>
                       ))}
@@ -1996,7 +2391,7 @@ export function AdminRatingsStudio({
                               type="button"
                               onClick={() => void handleFetchVersusImdb(side)}
                               disabled={isLoadingImdb}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#F5C518]/60 bg-[#F5C518]/15 px-2 py-1 text-[10px] font-bold text-[#8A6D00] hover:bg-[#F5C518]/25 dark:text-[#F5C518] disabled:opacity-60"
+                              className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-md border border-[#F5C518]/60 bg-[#F5C518]/15 px-2.5 py-1 text-[10px] font-bold text-[#8A6D00] hover:bg-[#F5C518]/25 dark:text-[#F5C518] disabled:opacity-60"
                             >
                               {isLoadingImdb ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
                               <span>جلب التقييمات</span>
@@ -2014,7 +2409,7 @@ export function AdminRatingsStudio({
                               const picked = itemMap.get(Number(e.target.value));
                               if (picked) applyVersusAnime(side, picked);
                             }}
-                            className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                            className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                           >
                             <option value="">— أو اختر من الموسم الحالي —</option>
                             {items.slice(0, 80).map((a) => (
@@ -2033,7 +2428,7 @@ export function AdminRatingsStudio({
                                 value={entry.anilist ?? ''}
                                 onChange={(e) => updateEntry({ anilist: parseScoreInput(e.target.value) })}
                                 placeholder="8.6"
-                                className="min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                                className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                               />
                             </div>
                             <div>
@@ -2045,7 +2440,7 @@ export function AdminRatingsStudio({
                                 value={entry.mal ?? ''}
                                 onChange={(e) => updateEntry({ mal: parseScoreInput(e.target.value) })}
                                 placeholder="8.8"
-                                className="min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                                className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                               />
                             </div>
                             <div>
@@ -2057,7 +2452,7 @@ export function AdminRatingsStudio({
                                 value={entry.imdb ?? ''}
                                 onChange={(e) => updateEntry({ imdb: parseScoreInput(e.target.value) })}
                                 placeholder="8.9"
-                                className="min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                                className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                               />
                             </div>
                           </div>
@@ -2073,7 +2468,7 @@ export function AdminRatingsStudio({
                                     value={entry.crunchyroll ?? ''}
                                     onChange={(e) => updateEntry({ crunchyroll: parseScoreInput(e.target.value) })}
                                     placeholder="9.0"
-                                    className="min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                                    className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                                   />
                                 </div>
                               )}
@@ -2087,7 +2482,7 @@ export function AdminRatingsStudio({
                                     value={entry.rottenTomatoes ? Math.round(entry.rottenTomatoes * 10) : ''}
                                     onChange={(e) => updateEntry({ rottenTomatoes: parseScoreInput(e.target.value) })}
                                     placeholder="94"
-                                    className="min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                                    className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                                   />
                                 </div>
                               )}
@@ -2098,7 +2493,7 @@ export function AdminRatingsStudio({
                     })}
 
                     <div className="flex flex-wrap gap-3 text-xs font-semibold text-[#101318] dark:text-[#D4D2CD]">
-                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <label className="inline-flex min-h-[42px] md:min-h-0 cursor-pointer items-center gap-2">
                         <input
                           type="checkbox"
                           checked={vsIncludeCr}
@@ -2107,7 +2502,7 @@ export function AdminRatingsStudio({
                         />
                         <span>إضافة Crunchyroll</span>
                       </label>
-                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <label className="inline-flex min-h-[42px] md:min-h-0 cursor-pointer items-center gap-2">
                         <input
                           type="checkbox"
                           checked={vsIncludeRt}
@@ -2172,13 +2567,13 @@ export function AdminRatingsStudio({
                     </div>
 
                     {/* Platform Focus + Score/Votes Mode + Start Rank */}
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div>
                         <label className="mb-1 block text-[10px] font-bold text-[#646B7A] dark:text-[#BEBBB5]">المنصة</label>
                         <select
                           value={stackedPlatform}
                           onChange={(e) => setStackedPlatform(e.target.value as RatingsPlatformKey)}
-                          className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                          className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                         >
                           <option value="imdb">IMDb</option>
                           <option value="anilist">AniList</option>
@@ -2191,7 +2586,7 @@ export function AdminRatingsStudio({
                         <select
                           value={stackedValueMode}
                           onChange={(e) => setStackedValueMode(e.target.value as StackedListValueMode)}
-                          className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                          className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                         >
                           <option value="score">التقييم (/10)</option>
                           <option value="votes">عدد الأصوات</option>
@@ -2205,7 +2600,7 @@ export function AdminRatingsStudio({
                           max={999}
                           value={stackedStartRank}
                           onChange={(e) => setStackedStartRank(Math.max(1, Number(e.target.value) || 1))}
-                          className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                          className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                         />
                       </div>
                     </div>
@@ -2294,7 +2689,7 @@ export function AdminRatingsStudio({
                                     return copy;
                                   })
                                 }
-                                className="rounded p-1 text-[#646B7A] hover:bg-black/10 disabled:opacity-30 dark:hover:bg-white/10"
+                                className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-lg sm:rounded p-1 text-[#646B7A] hover:bg-black/10 disabled:opacity-30 dark:hover:bg-white/10"
                                 title="تحريك لأعلى"
                               >
                                 <ArrowUp className="h-3.5 w-3.5" />
@@ -2309,12 +2704,12 @@ export function AdminRatingsStudio({
                                     return copy;
                                   })
                                 }
-                                className="rounded p-1 text-[#646B7A] hover:bg-black/10 disabled:opacity-30 dark:hover:bg-white/10"
+                                className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-lg sm:rounded p-1 text-[#646B7A] hover:bg-black/10 disabled:opacity-30 dark:hover:bg-white/10"
                                 title="تحريك لأسفل"
                               >
                                 <ArrowDown className="h-3.5 w-3.5" />
                               </button>
-                              <label className="cursor-pointer rounded p-1 text-[#02A9FF] hover:bg-[#02A9FF]/15" title="رفع صورة خاصة / لقطة حلقة">
+                              <label className="inline-flex h-9 w-9 sm:h-auto sm:w-auto cursor-pointer items-center justify-center rounded-lg sm:rounded p-1 text-[#02A9FF] hover:bg-[#02A9FF]/15" title="رفع صورة خاصة / لقطة حلقة">
                                 <Upload className="h-3.5 w-3.5" />
                                 <input
                                   type="file"
@@ -2338,7 +2733,7 @@ export function AdminRatingsStudio({
                               <button
                                 type="button"
                                 onClick={() => setStackedRows((prev) => prev.filter((r) => r.id !== row.id))}
-                                className="rounded p-1 text-red-500 hover:bg-red-500/15"
+                                className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-lg sm:rounded p-1 text-red-500 hover:bg-red-500/15"
                                 title="حذف الصف"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -2356,7 +2751,7 @@ export function AdminRatingsStudio({
                                 )
                               }
                               placeholder="اسم الأنمي"
-                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs font-bold dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                              className="min-h-[40px] sm:min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs font-bold dark:border-white/12 dark:bg-[#181B22] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2367,7 +2762,7 @@ export function AdminRatingsStudio({
                                 )
                               }
                               placeholder="حلقة / وصف (مثلاً: الحلقة 1)"
-                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                              className="min-h-[40px] sm:min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
                             />
                           </div>
 
@@ -2385,7 +2780,7 @@ export function AdminRatingsStudio({
                                 )
                               }
                               placeholder="9.1"
-                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs font-bold dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                              className="min-h-[40px] sm:min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs font-bold dark:border-white/12 dark:bg-[#181B22] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2397,7 +2792,7 @@ export function AdminRatingsStudio({
                                 )
                               }
                               placeholder="220K"
-                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                              className="min-h-[40px] sm:min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2409,7 +2804,7 @@ export function AdminRatingsStudio({
                                 )
                               }
                               placeholder="2024"
-                              className="min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
+                              className="min-h-[40px] sm:min-h-[34px] rounded-lg border border-[#101318]/12 bg-white px-2 text-xs dark:border-white/12 dark:bg-[#181B22] dark:text-white"
                             />
                           </div>
                         </div>
@@ -2458,7 +2853,7 @@ export function AdminRatingsStudio({
                         placeholder="وصف فرعي للغلاف..."
                         className="min-h-[42px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                       />
-                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#D4D2CD]">
+                      <label className="inline-flex min-h-[42px] md:min-h-0 cursor-pointer items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#D4D2CD]">
                         <input
                           type="checkbox"
                           checked={top5Countdown}
@@ -2551,7 +2946,7 @@ export function AdminRatingsStudio({
                       {/* AniList */}
                       <div className="rounded-xl border border-[#02A9FF]/45 bg-[#02A9FF]/6 p-3 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
+                          <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
                             <input
                               type="checkbox"
                               checked={anilistEnabled}
@@ -2565,7 +2960,7 @@ export function AdminRatingsStudio({
                               AniList
                             </span>
                           </label>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#434956] dark:text-[#BEBBB5]">
+                          <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#434956] dark:text-[#BEBBB5]">
                             <input
                               type="checkbox"
                               checked={anilistAsPercent}
@@ -2585,7 +2980,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setAnilistScoreRaw(e.target.value)}
                               placeholder="8.6"
                               aria-label="تقييم AniList"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2593,7 +2988,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setAnilistRank(e.target.value)}
                               placeholder="الترتيب"
                               aria-label="ترتيب AniList"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2601,7 +2996,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setAnilistVotes(e.target.value)}
                               placeholder="المصوتون"
                               aria-label="عدد مصوتي AniList"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                           </div>
                         )}
@@ -2609,7 +3004,7 @@ export function AdminRatingsStudio({
 
                       {/* MyAnimeList */}
                       <div className="rounded-xl border border-[#4F7DF3]/45 bg-[#2E51A2]/8 p-3 space-y-2.5">
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
+                        <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
                           <input
                             type="checkbox"
                             checked={malEnabled}
@@ -2634,7 +3029,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setMalScoreRaw(e.target.value)}
                               placeholder="8.85"
                               aria-label="تقييم MAL"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2642,7 +3037,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setMalRank(e.target.value)}
                               placeholder="الترتيب"
                               aria-label="ترتيب MAL"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2650,7 +3045,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setMalVotes(e.target.value)}
                               placeholder="المصوتون"
                               aria-label="عدد مصوتي MAL"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                           </div>
                         )}
@@ -2659,7 +3054,7 @@ export function AdminRatingsStudio({
                       {/* IMDb with Live Auto-Fetch */}
                       <div className="rounded-xl border border-[#F5C518]/55 bg-[#F5C518]/8 p-3 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
+                          <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
                             <input
                               type="checkbox"
                               checked={imdbEnabled}
@@ -2681,7 +3076,7 @@ export function AdminRatingsStudio({
                               type="button"
                               onClick={() => void handleFetchAllFreeRatings()}
                               disabled={allRatingsLoading}
-                              className="inline-flex items-center gap-1 rounded-md bg-[#F5C518] px-2.5 py-1 text-[10px] font-black text-[#121212] hover:bg-[#FFD33D] disabled:opacity-60"
+                              className="inline-flex min-h-[36px] md:min-h-0 items-center gap-1 rounded-md bg-[#F5C518] px-2.5 py-1 text-[10px] font-black text-[#121212] hover:bg-[#FFD33D] disabled:opacity-60"
                             >
                               {allRatingsLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
                               <span>{allRatingsLoading ? 'جارٍ الجلب...' : 'جلب تلقائي'}</span>
@@ -2690,7 +3085,7 @@ export function AdminRatingsStudio({
                               href={imdbSearchHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-md border border-[#F5C518]/60 bg-[#F5C518]/15 px-2 py-1 text-[10px] font-bold text-[#8A6D00] hover:bg-[#F5C518]/25 dark:text-[#F5C518]"
+                              className="inline-flex min-h-[36px] md:min-h-0 items-center gap-1 rounded-md border border-[#F5C518]/60 bg-[#F5C518]/15 px-2.5 py-1 text-[10px] font-bold text-[#8A6D00] hover:bg-[#F5C518]/25 dark:text-[#F5C518]"
                             >
                               <ExternalLink className="h-3 w-3" />
                               <span>{imdbFoundUrl ? 'فتح الصفحة' : 'بحث'}</span>
@@ -2707,7 +3102,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setImdbScoreRaw(e.target.value)}
                               placeholder="8.9"
                               aria-label="تقييم IMDb"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2715,7 +3110,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setImdbRank(e.target.value)}
                               placeholder="Top 250"
                               aria-label="ترتيب IMDb"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
@@ -2723,7 +3118,7 @@ export function AdminRatingsStudio({
                               onChange={(e) => setImdbVotes(e.target.value)}
                               placeholder="85K تقييم"
                               aria-label="عدد مصوتي IMDb"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                           </div>
                         )}
@@ -2731,7 +3126,7 @@ export function AdminRatingsStudio({
 
                       {/* Optional Crunchyroll */}
                       <div className="rounded-xl border border-[#F47521]/40 bg-[#F47521]/6 p-3 space-y-2">
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
+                        <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
                           <input
                             type="checkbox"
                             checked={crEnabled}
@@ -2758,21 +3153,21 @@ export function AdminRatingsStudio({
                               value={crScoreRaw}
                               onChange={(e) => setCrScoreRaw(e.target.value)}
                               placeholder="9.2"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
                               value={crRank}
                               onChange={(e) => setCrRank(e.target.value)}
                               placeholder="4.8★"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
                               value={crVotes}
                               onChange={(e) => setCrVotes(e.target.value)}
                               placeholder="المصوتون"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                           </div>
                         )}
@@ -2780,7 +3175,7 @@ export function AdminRatingsStudio({
 
                       {/* Optional Rotten Tomatoes */}
                       <div className="rounded-xl border border-[#FA320A]/40 bg-[#FA320A]/6 p-3 space-y-2">
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
+                        <label className="inline-flex min-h-[40px] md:min-h-0 cursor-pointer items-center gap-2 text-xs font-extrabold text-[#101318] dark:text-white">
                           <input
                             type="checkbox"
                             checked={rtEnabled}
@@ -2807,21 +3202,21 @@ export function AdminRatingsStudio({
                               value={rtScoreRaw}
                               onChange={(e) => setRtScoreRaw(e.target.value)}
                               placeholder="94%"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs font-bold dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
                               value={rtRank}
                               onChange={(e) => setRtRank(e.target.value)}
                               placeholder="Certified"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                             <input
                               type="text"
                               value={rtVotes}
                               onChange={(e) => setRtVotes(e.target.value)}
                               placeholder="مراجعة"
-                              className="min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
+                              className="min-h-[42px] sm:min-h-[40px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-xs dark:border-white/15 dark:bg-[#101318] dark:text-white"
                             />
                           </div>
                         )}
@@ -2836,7 +3231,7 @@ export function AdminRatingsStudio({
                           <button
                             type="button"
                             onClick={() => setPosterUrl('')}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-red-600 hover:bg-red-500/10 dark:text-red-400"
+                            className="inline-flex min-h-[36px] md:min-h-0 items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-500/10 dark:text-red-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>إزالة</span>
@@ -2877,7 +3272,7 @@ export function AdminRatingsStudio({
                             type="button"
                             onClick={() => posterInputRef.current?.click()}
                             disabled={posterUploading}
-                            className="inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-dashed border-[#E60066]/60 bg-[#E60066]/8 px-3 text-[11px] font-bold text-[#C80058] hover:bg-[#E60066]/14 dark:text-[#FF8AB5]"
+                            className="inline-flex min-h-[42px] sm:min-h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-dashed border-[#E60066]/60 bg-[#E60066]/8 px-3 text-[11px] font-bold text-[#C80058] hover:bg-[#E60066]/14 dark:text-[#FF8AB5]"
                           >
                             <Upload className="h-3.5 w-3.5" />
                             <span>{posterUploading ? 'جارٍ المعالجة...' : 'رفع بوستر من الجهاز'}</span>
@@ -2888,7 +3283,7 @@ export function AdminRatingsStudio({
                             value={posterUrl.startsWith('data:') ? '' : posterUrl}
                             onChange={(e) => setPosterUrl(e.target.value)}
                             placeholder="أو الصق رابط البوستر https://..."
-                            className="min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-[11px] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                            className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-[#101318]/15 bg-white px-2.5 text-[11px] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
                           />
                         </div>
                       </div>
@@ -2987,7 +3382,7 @@ export function AdminRatingsStudio({
                     </div>
 
                     <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1 text-xs font-semibold text-[#101318] dark:text-[#D4D2CD]">
-                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                      <label className="inline-flex min-h-[42px] md:min-h-[36px] cursor-pointer items-center gap-2">
                         <input
                           type="checkbox"
                           checked={showAverageCard}
@@ -2996,7 +3391,7 @@ export function AdminRatingsStudio({
                         />
                         <span>بطاقة المتوسط الموحّد</span>
                       </label>
-                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                      <label className="inline-flex min-h-[42px] md:min-h-[36px] cursor-pointer items-center gap-2">
                         <input
                           type="checkbox"
                           checked={showProgressBars}
@@ -3005,7 +3400,7 @@ export function AdminRatingsStudio({
                         />
                         <span>أشرطة التقدم</span>
                       </label>
-                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                      <label className="inline-flex min-h-[42px] md:min-h-[36px] cursor-pointer items-center gap-2">
                         <input
                           type="checkbox"
                           checked={showVerdictTag}
@@ -3126,7 +3521,7 @@ export function AdminRatingsStudio({
         <div
           className={`${
             focusMode ? 'xl:col-span-12' : 'xl:col-span-7 xl:sticky xl:top-20'
-          } order-1 xl:order-2 min-w-0 max-w-full flex flex-col items-center justify-center rounded-2xl border border-[#101318]/10 bg-[#EBEEF3] p-3.5 sm:p-6 dark:border-white/10 dark:bg-[#14171F]`}
+          } order-1 xl:order-2 min-w-0 max-w-full flex flex-col items-center justify-center rounded-2xl border border-[#101318]/10 bg-[#EBEEF3] p-2.5 sm:p-5 lg:p-7 dark:border-white/10 dark:bg-[#14171F]`}
         >
           <div className="mb-3 flex flex-wrap w-full items-center justify-between gap-2 text-xs">
             <span className="font-bold text-[#101318] dark:text-white flex items-center gap-2">
@@ -3191,17 +3586,17 @@ export function AdminRatingsStudio({
 
           {/* Top-5 Carousel Slide Navigator */}
           {studioMode === 'top5_carousel' && (
-            <div className="mb-3 flex flex-wrap w-full items-center justify-between gap-2 rounded-xl border border-[#101318]/10 bg-white px-3 py-2 dark:border-white/10 dark:bg-[#181B22]">
+            <div className="mb-3 flex w-full items-center justify-between gap-2 rounded-xl border border-[#101318]/10 bg-white px-2.5 py-2 dark:border-white/10 dark:bg-[#181B22]">
               <button
                 type="button"
                 onClick={() => setTop5SlideIdx((i) => Math.max(0, i - 1))}
                 disabled={top5SlideIdx === 0}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#101318]/12 px-2.5 py-1 text-xs font-bold disabled:opacity-40 dark:border-white/12"
+                className="inline-flex min-h-[40px] sm:min-h-0 shrink-0 items-center gap-1 rounded-lg border border-[#101318]/12 px-2.5 py-1 text-xs font-bold disabled:opacity-40 dark:border-white/12 whitespace-nowrap"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
                 <span>السابق</span>
               </button>
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
                 {Array.from({ length: totalTop5Slides }).map((_, idx) => {
                   const rankNum = top5Countdown ? top5Items.length - idx + 1 : idx;
                   const lbl = idx === 0 ? 'الغلاف' : `#${rankNum}`;
@@ -3210,7 +3605,7 @@ export function AdminRatingsStudio({
                       key={idx}
                       type="button"
                       onClick={() => setTop5SlideIdx(idx)}
-                      className={`font-mono-nums rounded-md px-2 py-1 text-[11px] font-bold transition-colors ${
+                      className={`min-h-[38px] sm:min-h-0 shrink-0 font-mono-nums rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
                         top5SlideIdx === idx
                           ? 'bg-[#E60066] text-white'
                           : 'bg-[#EBEEF3] text-[#434956] hover:bg-[#D4AF37]/20 dark:bg-[#101318] dark:text-[#BEBBB5]'
@@ -3225,7 +3620,7 @@ export function AdminRatingsStudio({
                 type="button"
                 onClick={() => setTop5SlideIdx((i) => Math.min(totalTop5Slides - 1, i + 1))}
                 disabled={top5SlideIdx >= totalTop5Slides - 1}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#101318]/12 px-2.5 py-1 text-xs font-bold disabled:opacity-40 dark:border-white/12"
+                className="inline-flex min-h-[40px] sm:min-h-0 shrink-0 items-center gap-1 rounded-lg border border-[#101318]/12 px-2.5 py-1 text-xs font-bold disabled:opacity-40 dark:border-white/12 whitespace-nowrap"
               >
                 <span>التالي</span>
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -3235,19 +3630,20 @@ export function AdminRatingsStudio({
 
           {/* Mobile quick aspect switcher */}
           {!multiAspectPreview && (
-            <div className="mb-3 flex w-full gap-1.5 md:hidden">
+            <div className="mb-3 grid w-full grid-cols-3 gap-1.5 md:hidden">
               {(['portrait_4x5', 'story_9x16', 'square_1x1'] as SocialAspectPreset[]).map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => setAspect(p)}
-                  className={`min-h-[40px] flex-1 rounded-lg border text-xs font-extrabold ${
+                  className={`min-h-[44px] rounded-xl border px-2 py-1.5 text-center transition-colors ${
                     aspect === p
                       ? 'border-[#E60066] bg-[#E60066] text-white'
                       : 'border-[#101318]/15 bg-white text-[#434956] dark:border-white/15 dark:bg-[#181B22] dark:text-[#BEBBB5]'
                   }`}
                 >
-                  {SOCIAL_ASPECT_PRESETS[p].ratioLabel}
+                  <span className="block text-[11px] font-bold whitespace-nowrap">{SOCIAL_ASPECT_PRESETS[p].shortLabel}</span>
+                  <span className="block font-mono-nums text-[10px] opacity-85">{SOCIAL_ASPECT_PRESETS[p].ratioLabel}</span>
                 </button>
               ))}
             </div>
@@ -3298,7 +3694,7 @@ export function AdminRatingsStudio({
               <img
                 src={previewUrl}
                 alt="معاينة صورة تقييمات الأنمي"
-                className={`${focusMode ? 'max-h-[72vh] md:max-h-[82vh]' : 'max-h-[56vh] md:max-h-[76vh]'} block h-auto max-w-full w-auto object-contain`}
+                className={`${focusMode ? 'studio-preview-img-focus' : 'studio-preview-img'} block h-auto max-w-full w-auto object-contain`}
               />
               {showSafeZones && (
                 <div aria-hidden="true" className="pointer-events-none select-none absolute inset-0">
@@ -3322,41 +3718,64 @@ export function AdminRatingsStudio({
               )}
             </div>
           ) : (
-            <div className="flex h-[320px] sm:h-[480px] w-full max-w-[420px] items-center justify-center rounded-2xl border border-dashed border-[#101318]/20 text-xs text-[#646B7A] dark:border-white/20">
+            <div className="flex h-[280px] sm:h-[440px] w-full max-w-[420px] items-center justify-center rounded-2xl border border-dashed border-[#101318]/20 text-xs text-[#646B7A] dark:border-white/20">
               جارٍ تجهيز معاينة التقييمات...
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Mobile Sticky Bottom Quick Action Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-[#101318]/12 bg-white/95 px-3 py-2.5 shadow-[0_-6px_24px_rgba(0,0,0,0.12)] backdrop-blur-md dark:border-white/12 dark:bg-[#181B22]/95 md:hidden">
-        <button
-          type="button"
-          onClick={handleDownloadCurrent}
-          disabled={!previewUrl || rendering}
-          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 text-xs font-extrabold text-white active:scale-[0.99] disabled:opacity-55"
-        >
-          <Download className="h-4 w-4 shrink-0" />
-          <span>حفظ</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleShareNative()}
-          disabled={!previewUrl || sharing}
-          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 bg-white px-3 text-xs font-extrabold text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
-        >
-          <Share2 className="h-4 w-4 shrink-0 text-[#E60066]" />
-          <span>مشاركة</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => void quickEnqueueRef.current?.()}
-          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-3 text-xs font-extrabold text-[#9A721E] active:scale-[0.99] dark:text-[#F2D27A]"
-        >
-          <Plus className="h-4 w-4 shrink-0" />
-          <span>للطابور</span>
-        </button>
+          {/* Mobile & Tablet Quick Save, Share, ZIP & Queue Dock (replaces bottom-bar overlap) */}
+          <div className="mt-3 w-full space-y-2 border-t border-[#101318]/10 pt-3 xl:hidden dark:border-white/10">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadCurrent}
+                disabled={!previewUrl || rendering}
+                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 py-2 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {studioMode === 'top5_carousel'
+                    ? `حفظ الشريحة (${top5SlideIdx + 1})`
+                    : 'حفظ التصميم (PNG)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareNative()}
+                disabled={!previewUrl || sharing}
+                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 bg-white px-3 py-2 text-xs font-extrabold text-[#101318] transition-colors hover:border-[#E60066] disabled:opacity-60 dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
+              >
+                <Share2 className="h-4 w-4 shrink-0 text-[#E60066]" />
+                <span>{sharing ? 'جارٍ التجهيز...' : 'مشاركة مباشرة'}</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleBatchExportAllAspects()}
+                disabled={batchExporting}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/55 bg-[#D4AF37]/12 px-3 py-2 text-xs font-bold text-[#9A721E] transition-colors hover:bg-[#D4AF37]/20 disabled:opacity-60 dark:text-[#F2D27A] whitespace-nowrap"
+              >
+                <FolderArchive className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {batchExporting
+                    ? 'جارٍ الضغط...'
+                    : studioMode === 'top5_carousel'
+                      ? `كل الشرائح (${totalTop5Slides}) ZIP`
+                      : 'كل المقاسات (ZIP)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void quickEnqueueRef.current?.()}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/12 bg-white px-3 py-2 text-xs font-bold text-[#434956] transition-colors hover:border-[#D4AF37] dark:border-white/12 dark:bg-[#181B22] dark:text-[#F2D27A] whitespace-nowrap"
+              >
+                <Plus className="h-4 w-4 shrink-0 text-[#D4AF37]" />
+                <span>إضافة للطابور</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

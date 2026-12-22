@@ -8,6 +8,7 @@ import type {
   RankThreeMetric,
   SilhouetteCropMode,
 } from '../types/anime';
+import type { BudgetSquadTier } from './studioSmartFill';
 import { getDisplayTitle } from './animeFilter';
 import {
   canvasToPngResult,
@@ -316,19 +317,39 @@ async function renderPosterGuessSlide(
   ctx.stroke();
 
   if (!isAnswer) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(boxX + boxW / 2, boxY + boxH / 2, 46, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(16, 19, 24, 0.78)';
-    ctx.fill();
-    ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.restore();
+    if (config.distortionMode === 'zoom_crop' || config.distortionMode === 'silhouette') {
+      drawCornerTicks(ctx, boxX - 8, boxY - 8, boxW + 16, boxH + 16, 28, accentHex, 4);
+    }
 
-    ctx.font = `900 48px ${STUDIO_MONO_FONT_FAMILY}`;
-    ctx.fillStyle = '#FFFFFF';
-    fillTextCenteredExact(ctx, '؟', boxX + boxW / 2, boxY + boxH / 2 + 2);
+    if (config.distortionMode === 'zoom_crop') {
+      drawReticleOverlay(ctx, boxX, boxY, boxW, boxH, accentHex);
+      const zoomTag = `${(2.0 + (config.intensity / 100) * 2.6).toFixed(1)}× ZOOM`;
+      ctx.save();
+      drawRoundedRect(ctx, boxX + 18, boxY + 18, 128, 36, 8);
+      ctx.fillStyle = 'rgba(10, 12, 18, 0.84)';
+      ctx.fill();
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+      ctx.font = `800 16px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextCenteredExact(ctx, isolateLtr(zoomTag), boxX + 82, boxY + 37);
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(boxX + boxW / 2, boxY + boxH / 2, 46, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(16, 19, 24, 0.78)';
+      ctx.fill();
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.font = `900 48px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextCenteredExact(ctx, '؟', boxX + boxW / 2, boxY + boxH / 2 + 2);
+    }
   }
 
   const lowerY = boxY + boxH + 34;
@@ -1747,17 +1768,58 @@ export interface RankThreeGameConfig extends ExtendedPuzzleBaseConfig {
   showTitlesOnQuestion: boolean;
 }
 
+export interface BudgetSquadGameConfig extends ExtendedPuzzleBaseConfig {
+  kind: 'budget_squad';
+  headline: string;
+  budgetTotal: number;
+  tiers: [BudgetSquadTier, BudgetSquadTier, BudgetSquadTier, BudgetSquadTier, BudgetSquadTier];
+  pickedSlots: Array<{ tierIndex: number; colIndex: number }>;
+  synergyNote: string;
+}
+
+export interface PerkVsCurseGameConfig extends ExtendedPuzzleBaseConfig {
+  kind: 'perk_vs_curse';
+  anime: AnimeItem | null;
+  promptTitle: string;
+  perkText: string;
+  curseText: string;
+  pressPct: number; // 10..90
+  verdictNote: string;
+}
+
+export interface HotTakeTrialGameConfig extends ExtendedPuzzleBaseConfig {
+  kind: 'hot_take_trial';
+  anime: AnimeItem;
+  hotTake: string;
+  meterScore: number; // 1..10
+  defenseNote: string;
+  prosecutionNote: string;
+  verdictLabel: string;
+}
+
+export interface WhoAmICardsGameConfig extends ExtendedPuzzleBaseConfig {
+  kind: 'who_am_i_cards';
+  anime: AnimeItem;
+  clues: [string, string, string, string, string];
+  promptQuestion: string;
+}
+
 export type ExtendedPuzzleGameConfig =
   | SilhouetteCropGameConfig
   | EmojiRiddleGameConfig
   | OddOneOutGridGameConfig
   | QuickTriviaGameConfig
-  | RankThreeGameConfig;
+  | RankThreeGameConfig
+  | BudgetSquadGameConfig
+  | PerkVsCurseGameConfig
+  | HotTakeTrialGameConfig
+  | WhoAmICardsGameConfig;
 
 const CRITERION_LABELS_AR: Record<OddOneOutCriterion, string> = {
   studio: 'نفس الاستوديو',
   genre: 'نفس التصنيف',
   year: 'نفس سنة الإصدار',
+  custom: 'تحدي خاص',
 };
 
 function getPrimaryGenreAr(anime: AnimeItem): string {
@@ -1966,6 +2028,49 @@ export function buildQuickTriviaQuestion(
       options,
       correctIndex,
       explanation: `هذه المعلومة/اللقطة تعود إلى أنمي "${titleAr}"${anime.studios?.[0] ? ` من إنتاج ${anime.studios[0]}` : ''}.`,
+    };
+  }
+
+  if (quizStyle === 'true_false') {
+    const studio = anime.studios?.[0]?.trim();
+    if (studio) {
+      const altStudios = ['MAPPA', 'Ufotable', 'Madhouse', 'Bones', 'Wit Studio', 'Kyoto Animation'].filter(
+        (s) => s.toLowerCase() !== studio.toLowerCase()
+      );
+      const makeFalse = Math.random() > 0.5 && altStudios.length > 0;
+      const shownStudio = makeFalse ? altStudios[Math.floor(Math.random() * altStudios.length)] : studio;
+      return {
+        question: `تم إنتاج أنمي "${titleAr}" بواسطة استوديو ${shownStudio}.`,
+        quoteSpeaker: '',
+        options: ['صح ✓', 'خطأ ✕', '', ''],
+        correctIndex: makeFalse ? 1 : 0,
+        explanation: makeFalse
+          ? `المعلومة خاطئة — الاستوديو الفعلي هو ${studio}.`
+          : `إجابة صحيحة! استوديو ${studio} هو المنتج الرئيسي لـ "${titleAr}".`,
+      };
+    }
+    if (anime.episodes && anime.episodes > 0) {
+      const makeFalse = Math.random() > 0.5;
+      const shownEps = makeFalse ? anime.episodes + 12 : anime.episodes;
+      return {
+        question: `عدد حلقات أنمي "${titleAr}" المعلن هو ${shownEps} حلقة.`,
+        quoteSpeaker: '',
+        options: ['صح ✓', 'خطأ ✕', '', ''],
+        correctIndex: makeFalse ? 1 : 0,
+        explanation: makeFalse
+          ? `المعلومة خاطئة — العدد الفعلي هو ${anime.episodes} حلقة.`
+          : `صحيح! عدد الحلقات هو ${anime.episodes} حلقة.`,
+      };
+    }
+    const isSequel = anime.category === 'sequel' || anime.category === 'new_season';
+    return {
+      question: `يُعد أنمي "${titleAr}" عملاً جديداً كلياً وليس موسماً مكملاً لسلسلة سابقة.`,
+      quoteSpeaker: '',
+      options: ['صح ✓', 'خطأ ✕', '', ''],
+      correctIndex: isSequel ? 1 : 0,
+      explanation: isSequel
+        ? `خطأ — هذا العمل موسم مكمل أو جزء تابع لسلسلة سابقة.`
+        : `صحيح — يُصنف "${titleAr}" كعمل أصلي/جديد.`,
     };
   }
 
@@ -2748,6 +2853,7 @@ async function renderQuickTriviaSlide(
     resolvedStyle
   );
 
+  const isTrueFalse = config.quizStyle === 'true_false';
   const badgeY = headerBottomY + (isSquare ? 18 : 26);
   drawSlideBadge(
     ctx,
@@ -2755,7 +2861,9 @@ async function renderQuickTriviaSlide(
       ? 'الإجابة الصحيحة ✓'
       : isQuote
         ? 'كويز اقتباس وقصة · A / B / C / D'
-        : `تحدي سريع · ${config.difficultyLabel || 'متوسط'}`,
+        : isTrueFalse
+          ? `صح أم خطأ ✓✕ · ${config.difficultyLabel || 'متوسط'}`
+          : `تحدي سريع · ${config.difficultyLabel || 'متوسط'}`,
     width / 2,
     badgeY,
     isAnswer,
@@ -2851,11 +2959,64 @@ async function renderQuickTriviaSlide(
   const expReserveH = isAnswer && config.explanation.trim() ? 120 : 0;
   const optionsAreaH = Math.max(220, bottomLimit - cursorY - expReserveH - 12);
 
-  // 2x2 Grid on square/portrait or tall stacked cards on story for crisp variety
+  // 2 giant cards if true_false; otherwise 2x2 Grid / 4 stacked cards
   const letters: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
   const useGrid = !isStory && contentW >= 820;
 
-  if (useGrid) {
+  if (isTrueFalse) {
+    const tfOpts = [config.options[0] || 'صح ✓', config.options[1] || 'خطأ ✕'];
+    const tfSymbols = ['✓', '✕'];
+    const tfAccents = ['#10B981', '#F43F5E'];
+    const gapX = 24;
+    const cardW = (contentW - gapX) / 2;
+    const cardH = Math.min(isStory ? 340 : 270, optionsAreaH - 16);
+    const cardY = cursorY + (optionsAreaH - cardH) / 2;
+
+    tfOpts.forEach((optText, idx) => {
+      // RTL: True (idx 0) on right, False (idx 1) on left
+      const ox = padX + (1 - idx) * (cardW + gapX);
+      const isWinner = isAnswer && idx === config.correctIndex;
+      const isDimmed = isAnswer && idx !== config.correctIndex;
+      const baseColor = tfAccents[idx];
+
+      ctx.save();
+      drawRoundedRect(ctx, ox, cardY, cardW, cardH, cardRadius + 6);
+      ctx.fillStyle = isWinner
+        ? 'rgba(16, 185, 129, 0.28)'
+        : isDimmed
+          ? 'rgba(16, 19, 24, 0.62)'
+          : hexToRgba(baseColor, 0.14);
+      ctx.fill();
+      ctx.strokeStyle = isWinner ? '#34D399' : isDimmed ? 'rgba(255,255,255,0.08)' : hexToRgba(baseColor, 0.68);
+      ctx.lineWidth = isWinner ? 4.5 : 2.25;
+      ctx.stroke();
+      ctx.restore();
+
+      const cRadius = isSquare ? 36 : 44;
+      const cx = ox + cardW / 2;
+      const cy = cardY + cardH * 0.37;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, cRadius, 0, Math.PI * 2);
+      ctx.fillStyle = isDimmed ? 'rgba(255,255,255,0.08)' : baseColor;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = `900 ${isSquare ? 40 : 48}px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      fillTextCenteredExact(ctx, tfSymbols[idx], cx, cy + 2);
+
+      ctx.font = `900 ${isSquare ? 30 : 34}px ${displayFont}`;
+      ctx.fillStyle = isDimmed ? '#8C929F' : '#FFFFFF';
+      fillTextCenteredExact(
+        ctx,
+        truncateTextToWidth(ctx, optText, cardW - 40),
+        cx,
+        cardY + cardH * 0.74,
+        cardW - 40
+      );
+    });
+  } else if (useGrid) {
     const gapX = 18;
     const gapY = 18;
     const cardW = (contentW - gapX) / 2;
@@ -3389,6 +3550,901 @@ async function renderRankThreeSlide(
   return canvasToPngResult(canvas);
 }
 
+// ===========================================================================
+// Creative Game 1: Budget Squad ($15 Draft Board — كوّن فريقك بـ 15$)
+// ===========================================================================
+
+async function renderBudgetSquadSlide(
+  config: BudgetSquadGameConfig,
+  role: PuzzleSlideRole
+): Promise<RenderedImageResult> {
+  const isAnswer = role === 'answer';
+  const isStory = config.aspect === 'story_9x16';
+  const isSquare = config.aspect === 'square_1x1';
+  const { canvas, ctx, width, height } = createStudioCanvas(config.aspect);
+
+  const resolvedStyle = await paintStudioBackground(ctx, width, height, config.theme, {
+    useTextureImage: true,
+    accentHex: isAnswer ? 'rgba(52, 211, 153, 0.72)' : undefined,
+    style: config.style,
+  });
+  const palette = STUDIO_THEME_PALETTES[resolvedStyle.theme] ?? STUDIO_THEME_PALETTES.crimson;
+  const displayFont = getDisplayFontForPreset(resolvedStyle.fontPreset);
+  const bodyFont = getBodyFontForPreset(resolvedStyle.fontPreset);
+  const accentHex = resolvedStyle.accentHex || palette.accentHex;
+  const cardRadius = Math.max(10, resolvedStyle.cardRadius);
+
+  const headerBottomY = await drawStudioBrandHeader(
+    ctx,
+    width,
+    config.brand.customLogoUrl,
+    isSquare,
+    resolvedStyle
+  );
+
+  const totalSpent = config.pickedSlots.reduce(
+    (sum, slot) => sum + (config.tiers[slot.tierIndex]?.price ?? 0),
+    0
+  );
+
+  const badgeY = headerBottomY + (isSquare ? 14 : 22);
+  drawSlideBadge(
+    ctx,
+    isAnswer
+      ? `تشكيلة الاستوديو: $${totalSpent} / $${config.budgetTotal} ✓`
+      : `تحدي الميزانية · معك $${config.budgetTotal} فقط!`,
+    width / 2,
+    badgeY,
+    isAnswer,
+    accentHex,
+    displayFont
+  );
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${isStory ? 40 : isSquare ? 29 : 34}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  fillTextCenteredExact(
+    ctx,
+    truncateTextToWidth(
+      ctx,
+      isAnswer ? 'تشكيلة الاستوديو المختارة — هل تتفق؟' : config.headline,
+      width - 88
+    ),
+    width / 2,
+    badgeY + (isSquare ? 46 : 56),
+    width - 88
+  );
+
+  // Load 15 posters
+  const allFlatItems = config.tiers.flatMap((t) => t.items);
+  const allPosters = await Promise.all(allFlatItems.map((it) => loadImageSmart(it.coverImage)));
+
+  const padX = 48;
+  const contentW = width - padX * 2;
+  const topY = badgeY + (isSquare ? 82 : 98);
+  const noteReserve = isAnswer && config.synergyNote.trim() ? (isSquare ? 72 : 86) : 0;
+  const bottomLimit = (resolvedStyle.showFooter ? height - 124 : height - 48) - noteReserve;
+  const availH = Math.max(360, bottomLimit - topY);
+
+  const gapY = isStory ? 16 : isSquare ? 8 : 11;
+  const rowH = Math.floor((availH - gapY * 4) / 5);
+  const priceColW = isSquare ? 84 : 96;
+  const cardsAreaW = contentW - priceColW - 12;
+  const cardGapX = 10;
+  const cardW = Math.floor((cardsAreaW - cardGapX * 2) / 3);
+
+  const tierColors: Record<number, string> = {
+    5: '#F2D27A',
+    4: '#C084FC',
+    3: '#38BDF8',
+    2: '#34D399',
+    1: '#CBD5E1',
+  };
+
+  const pickedSet = new Set(config.pickedSlots.map((s) => `${s.tierIndex}-${s.colIndex}`));
+
+  config.tiers.forEach((tier, tIdx) => {
+    const ry = topY + tIdx * (rowH + gapY);
+    const tierColor = tierColors[tier.price] ?? '#F2D27A';
+    // Price badge on the RIGHT (RTL start)
+    const px = padX + contentW - priceColW;
+
+    ctx.save();
+    drawRoundedRect(ctx, px, ry, priceColW, rowH, Math.min(14, cardRadius));
+    ctx.fillStyle = hexToRgba(tierColor, 0.16);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(tierColor, 0.72);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `900 ${isStory ? 38 : isSquare ? 28 : 34}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = tierColor;
+    fillTextCenteredExact(ctx, isolateLtr(`$${tier.price}`), px + priceColW / 2, ry + rowH / 2 + 1);
+
+    tier.items.forEach((item, cIdx) => {
+      // RTL: col 0 on right near price badge, col 2 on far left
+      const cx = padX + (2 - cIdx) * (cardW + cardGapX);
+      const isPicked = isAnswer && pickedSet.has(`${tIdx}-${cIdx}`);
+      const isDimmed = isAnswer && !isPicked;
+
+      ctx.save();
+      drawRoundedRect(ctx, cx, ry, cardW, rowH, Math.min(14, cardRadius));
+      ctx.fillStyle = isPicked
+        ? 'rgba(16, 185, 129, 0.25)'
+        : isDimmed
+          ? 'rgba(12, 15, 22, 0.74)'
+          : palette.cardBg;
+      ctx.fill();
+      ctx.strokeStyle = isPicked
+        ? '#34D399'
+        : isDimmed
+          ? 'rgba(255,255,255,0.08)'
+          : palette.borderTint;
+      ctx.lineWidth = isPicked ? 3.5 : 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      const img = allPosters[tIdx * 3 + cIdx];
+      const thumbH = rowH - 14;
+      const thumbW = Math.min(isSquare ? 72 : 84, Math.round(thumbH * 0.72));
+      const tx = cx + cardW - thumbW - 8;
+      const ty = ry + 7;
+
+      ctx.save();
+      drawRoundedRect(ctx, tx, ty, thumbW, thumbH, 8);
+      ctx.clip();
+      if (img) {
+        drawImageCoverTop(ctx, img, tx, ty, thumbW, thumbH, 0.16);
+      } else {
+        ctx.fillStyle = '#1E222B';
+        ctx.fillRect(tx, ty, thumbW, thumbH);
+      }
+      if (isDimmed) {
+        ctx.fillStyle = 'rgba(10, 12, 18, 0.65)';
+        ctx.fillRect(tx, ty, thumbW, thumbH);
+      }
+      ctx.restore();
+
+      const titleRight = tx - 10;
+      const titleMaxW = Math.max(60, titleRight - (cx + 10));
+      ctx.font = `800 ${isStory ? 21 : isSquare ? 16 : 18}px ${displayFont}`;
+      ctx.fillStyle = isDimmed ? '#8C929F' : '#FFFFFF';
+      const lines = wrapTextLines(ctx, getDisplayTitle(item).primary, titleMaxW, 3);
+      const step = isStory ? 26 : isSquare ? 20 : 22;
+      const startTY = ry + rowH / 2 - ((lines.length - 1) * step) / 2;
+      lines.forEach((l, li) => {
+        fillTextRightExact(ctx, l, titleRight, startTY + li * step, titleMaxW);
+      });
+
+      if (isPicked) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx + 18, ry + 18, 13, 0, Math.PI * 2);
+        ctx.fillStyle = '#10B981';
+        ctx.fill();
+        ctx.restore();
+        ctx.font = `900 15px ${STUDIO_MONO_FONT_FAMILY}`;
+        ctx.fillStyle = '#FFFFFF';
+        fillTextCenteredExact(ctx, '✓', cx + 18, ry + 19);
+      }
+    });
+  });
+
+  if (isAnswer && config.synergyNote.trim()) {
+    const noteH = isSquare ? 64 : 74;
+    const noteY = bottomLimit + 10;
+    ctx.save();
+    drawRoundedRect(ctx, padX, noteY, contentW, noteH, cardRadius);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.58)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `700 ${isSquare ? 17 : 19}px ${bodyFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    fillTextCenteredExact(
+      ctx,
+      truncateTextToWidth(ctx, config.synergyNote, contentW - 36),
+      width / 2,
+      noteY + noteH / 2 + 1,
+      contentW - 36
+    );
+  }
+
+  drawStudioFooter(ctx, width, height, {
+    handle: config.brand.socialHandle,
+    platforms: config.brand.socialPlatforms,
+    style: resolvedStyle,
+  });
+
+  return canvasToPngResult(canvas);
+}
+
+// ===========================================================================
+// Creative Game 2: Perk vs Curse (تضغط الزر؟ ميزة × لعنة)
+// ===========================================================================
+
+async function renderPerkVsCurseSlide(
+  config: PerkVsCurseGameConfig,
+  role: PuzzleSlideRole
+): Promise<RenderedImageResult> {
+  const isAnswer = role === 'answer';
+  const isStory = config.aspect === 'story_9x16';
+  const isSquare = config.aspect === 'square_1x1';
+  const { canvas, ctx, width, height } = createStudioCanvas(config.aspect);
+
+  const resolvedStyle = await paintStudioBackground(ctx, width, height, config.theme, {
+    useTextureImage: true,
+    accentHex: isAnswer ? 'rgba(52, 211, 153, 0.72)' : undefined,
+    style: config.style,
+  });
+  const palette = STUDIO_THEME_PALETTES[resolvedStyle.theme] ?? STUDIO_THEME_PALETTES.crimson;
+  const displayFont = getDisplayFontForPreset(resolvedStyle.fontPreset);
+  const bodyFont = getBodyFontForPreset(resolvedStyle.fontPreset);
+  const accentHex = resolvedStyle.accentHex || palette.accentHex;
+  const cardRadius = Math.max(12, resolvedStyle.cardRadius + 4);
+
+  const headerBottomY = await drawStudioBrandHeader(
+    ctx,
+    width,
+    config.brand.customLogoUrl,
+    isSquare,
+    resolvedStyle
+  );
+
+  const badgeY = headerBottomY + (isSquare ? 16 : 24);
+  drawSlideBadge(
+    ctx,
+    isAnswer ? 'تصويت الجمهور ورأي الاستوديو ⚖️' : 'تحدي الزر الأحمر · ميزة × لعنة',
+    width / 2,
+    badgeY,
+    isAnswer,
+    accentHex,
+    displayFont
+  );
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${isStory ? 44 : isSquare ? 34 : 40}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  fillTextCenteredExact(
+    ctx,
+    truncateTextToWidth(
+      ctx,
+      isAnswer ? 'كم بالمئة ضغطوا الزر؟' : config.promptTitle || 'هل تضغط الزر؟ 🔴',
+      width - 96
+    ),
+    width / 2,
+    badgeY + (isSquare ? 50 : 60),
+    width - 96
+  );
+
+  const posterImg = config.anime?.coverImage ? await loadImageSmart(config.anime.coverImage) : null;
+  const padX = 64;
+  const contentW = width - padX * 2;
+  const topY = badgeY + (isSquare ? 88 : 106);
+  const bottomLimit = resolvedStyle.showFooter ? height - 134 : height - 56;
+  const availH = Math.max(360, bottomLimit - topY);
+
+  if (!isAnswer) {
+    const gapBetween = isStory ? 62 : isSquare ? 42 : 52;
+    const cardH = Math.floor((availH - gapBetween - 48) / 2);
+
+    // Top Card: Perk (Emerald)
+    ctx.save();
+    drawRoundedRect(ctx, padX, topY, contentW, cardH, cardRadius);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+    ctx.fill();
+    ctx.strokeStyle = '#34D399';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    drawSlideBadge(ctx, 'الميزة الخارقة ✨', width / 2, topY + 34, true, '#10B981', displayFont);
+    ctx.font = `800 ${isStory ? 33 : isSquare ? 25 : 29}px ${displayFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    const perkLines = wrapTextLines(ctx, config.perkText, contentW - 72, 4);
+    const pStep = isStory ? 44 : isSquare ? 34 : 38;
+    const pStartY = topY + cardH * 0.56 - ((perkLines.length - 1) * pStep) / 2;
+    perkLines.forEach((line, i) => {
+      fillTextCenteredExact(ctx, line, width / 2, pStartY + i * pStep, contentW - 72);
+    });
+
+    // Bottom Card: Curse (Crimson)
+    const curseY = topY + cardH + gapBetween;
+    ctx.save();
+    drawRoundedRect(ctx, padX, curseY, contentW, cardH, cardRadius);
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+    ctx.fill();
+    ctx.strokeStyle = '#FB7185';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    drawSlideBadge(ctx, 'لكن في المقابل ⚠️', width / 2, curseY + 34, false, '#F43F5E', displayFont);
+    ctx.font = `800 ${isStory ? 33 : isSquare ? 25 : 29}px ${displayFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    const curseLines = wrapTextLines(ctx, config.curseText, contentW - 72, 4);
+    const cStartY = curseY + cardH * 0.56 - ((curseLines.length - 1) * pStep) / 2;
+    curseLines.forEach((line, i) => {
+      fillTextCenteredExact(ctx, line, width / 2, cStartY + i * pStep, contentW - 72);
+    });
+
+    // Center Red Button Medallion bridging the two cards
+    const btnY = topY + cardH + gapBetween / 2;
+    const btnR = isSquare ? 42 : 50;
+    ctx.save();
+    ctx.shadowColor = 'rgba(244, 63, 94, 0.72)';
+    ctx.shadowBlur = 28;
+    ctx.beginPath();
+    ctx.arc(width / 2, btnY, btnR, 0, Math.PI * 2);
+    ctx.fillStyle = '#E11D48';
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `900 ${isSquare ? 20 : 22}px ${displayFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    fillTextCenteredExact(ctx, 'تضغط؟', width / 2, btnY + 1);
+
+    ctx.font = `700 ${isSquare ? 20 : 22}px ${bodyFont}`;
+    ctx.fillStyle = '#F2D27A';
+    fillTextCenteredExact(
+      ctx,
+      'اكتب (نعم 🔴) أو (لا 🛡️) في التعليقات مع السبب!',
+      width / 2,
+      bottomLimit - 20,
+      contentW
+    );
+  } else {
+    // Answer Slide: Vote split bar + recap + verdict + optional anime card
+    const pressPct = Math.max(10, Math.min(90, Math.round(config.pressPct)));
+    const refusePct = 100 - pressPct;
+
+    // 1. Vote Bar Card
+    const voteH = isStory ? 290 : isSquare ? 210 : 240;
+    ctx.save();
+    drawRoundedRect(ctx, padX, topY, contentW, voteH, cardRadius);
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.borderTint;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `900 ${isStory ? 44 : isSquare ? 34 : 38}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = '#FB7185';
+    fillTextRightExact(ctx, `${pressPct}%  نعم أضغط 🔴`, padX + contentW - 30, topY + 52, Math.floor(contentW * 0.46));
+    ctx.fillStyle = '#6EE7B7';
+    fillTextCenteredExact(ctx, `${refusePct}%  لا أرفض 🛡️`, padX + 160, topY + 52, 280);
+
+    const barX = padX + 28;
+    const barW = contentW - 56;
+    const barY = topY + (isSquare ? 96 : 112);
+    const barH = isSquare ? 48 : 56;
+    const splitW = Math.round((barW * pressPct) / 100);
+
+    ctx.save();
+    drawRoundedRect(ctx, barX, barY, barW, barH, 16);
+    ctx.clip();
+    // Right side = pressPct (RTL feel), Left side = refusePct
+    ctx.fillStyle = '#E11D48';
+    ctx.fillRect(barX + barW - splitW, barY, splitW, barH);
+    ctx.fillStyle = '#10B981';
+    ctx.fillRect(barX, barY, barW - splitW, barH);
+    ctx.restore();
+
+    ctx.font = `700 ${isSquare ? 18 : 20}px ${bodyFont}`;
+    ctx.fillStyle = '#D4D2CD';
+    fillTextCenteredExact(
+      ctx,
+      pressPct >= 50 ? 'الأغلبية قررت المخاطرة وضغطت الزر!' : 'الأغلبية فضلت السلامة ورفضت الشرط!',
+      width / 2,
+      barY + barH + 34,
+      contentW - 48
+    );
+
+    // 2. Compact Perk & Curse Recap
+    let curY = topY + voteH + 22;
+    const recapH = isStory ? 160 : isSquare ? 118 : 136;
+    const halfW = (contentW - 18) / 2;
+
+    // Perk mini box (Right)
+    ctx.save();
+    drawRoundedRect(ctx, padX + halfW + 18, curY, halfW, recapH, cardRadius - 2);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+    ctx.lineWidth = 1.75;
+    ctx.stroke();
+    ctx.restore();
+    ctx.font = `700 ${isSquare ? 17 : 19}px ${bodyFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    const pMini = wrapTextLines(ctx, `✨ ${config.perkText}`, halfW - 32, 3);
+    pMini.forEach((l, i) => {
+      fillTextRightExact(ctx, l, padX + contentW - 16, curY + 34 + i * 28, halfW - 32);
+    });
+
+    // Curse mini box (Left)
+    ctx.save();
+    drawRoundedRect(ctx, padX, curY, halfW, recapH, cardRadius - 2);
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.65)';
+    ctx.lineWidth = 1.75;
+    ctx.stroke();
+    ctx.restore();
+    const cMini = wrapTextLines(ctx, `⚠️ ${config.curseText}`, halfW - 32, 3);
+    cMini.forEach((l, i) => {
+      fillTextRightExact(ctx, l, padX + halfW - 16, curY + 34 + i * 28, halfW - 32);
+    });
+
+    curY += recapH + 22;
+
+    // 3. Verdict + Linked Anime Strip
+    const verdictH = Math.max(116, bottomLimit - curY);
+    ctx.save();
+    drawRoundedRect(ctx, padX, curY, contentW, verdictH, cardRadius);
+    ctx.fillStyle = 'rgba(212, 175, 55, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(242, 210, 122, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    let vTextRight = padX + contentW - 28;
+    let vTextMaxW = contentW - 56;
+    if (posterImg && config.anime) {
+      const pH = Math.min(130, verdictH - 24);
+      const pW = Math.round(pH * 0.72);
+      const px = padX + 18;
+      const py = curY + (verdictH - pH) / 2;
+      ctx.save();
+      drawRoundedRect(ctx, px, py, pW, pH, 10);
+      ctx.clip();
+      drawImageCoverTop(ctx, posterImg, px, py, pW, pH, 0.16);
+      ctx.restore();
+      vTextMaxW = contentW - pW - 68;
+    }
+
+    ctx.font = `800 20px ${displayFont}`;
+    ctx.fillStyle = '#F2D27A';
+    fillTextRightExact(ctx, 'خلاصة الموقف:', vTextRight, curY + 34, vTextMaxW);
+    ctx.font = `700 ${isSquare ? 19 : 22}px ${bodyFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    const vLines = wrapTextLines(ctx, config.verdictNote, vTextMaxW, 3);
+    vLines.forEach((l, i) => {
+      fillTextRightExact(ctx, l, vTextRight, curY + 72 + i * 32, vTextMaxW);
+    });
+  }
+
+  drawStudioFooter(ctx, width, height, {
+    handle: config.brand.socialHandle,
+    platforms: config.brand.socialPlatforms,
+    style: resolvedStyle,
+  });
+
+  return canvasToPngResult(canvas);
+}
+
+// ===========================================================================
+// Creative Game 3: Hot Take Trial (محاكمة رأي أوتاكو 1..10)
+// ===========================================================================
+
+async function renderHotTakeTrialSlide(
+  config: HotTakeTrialGameConfig,
+  role: PuzzleSlideRole
+): Promise<RenderedImageResult> {
+  const isAnswer = role === 'answer';
+  const isStory = config.aspect === 'story_9x16';
+  const isSquare = config.aspect === 'square_1x1';
+  const { canvas, ctx, width, height } = createStudioCanvas(config.aspect);
+
+  const resolvedStyle = await paintStudioBackground(ctx, width, height, config.theme, {
+    useTextureImage: true,
+    accentHex: isAnswer ? 'rgba(52, 211, 153, 0.72)' : undefined,
+    style: config.style,
+  });
+  const palette = STUDIO_THEME_PALETTES[resolvedStyle.theme] ?? STUDIO_THEME_PALETTES.crimson;
+  const displayFont = getDisplayFontForPreset(resolvedStyle.fontPreset);
+  const bodyFont = getBodyFontForPreset(resolvedStyle.fontPreset);
+  const accentHex = resolvedStyle.accentHex || palette.accentHex;
+  const cardRadius = Math.max(12, resolvedStyle.cardRadius + 4);
+
+  const headerBottomY = await drawStudioBrandHeader(
+    ctx,
+    width,
+    config.brand.customLogoUrl,
+    isSquare,
+    resolvedStyle
+  );
+
+  const badgeY = headerBottomY + (isSquare ? 16 : 24);
+  drawSlideBadge(
+    ctx,
+    isAnswer ? `حكم المحكمة: ${config.verdictLabel}` : 'محاكمة رأي أوتاكو جريء 🔥',
+    width / 2,
+    badgeY,
+    isAnswer,
+    accentHex,
+    displayFont
+  );
+
+  const posterImg = await loadImageSmart(config.anime.coverImage);
+  const padX = 58;
+  const contentW = width - padX * 2;
+  let curY = badgeY + (isSquare ? 42 : 52);
+
+  // Top Hero: Poster + Hot Take Statement Card
+  const heroH = isStory ? 440 : isSquare ? 310 : 370;
+  ctx.save();
+  drawRoundedRect(ctx, padX, curY, contentW, heroH, cardRadius);
+  ctx.fillStyle = palette.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = isAnswer ? '#34D399' : '#FB7185';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.restore();
+
+  const pH = heroH - 36;
+  const pW = Math.round(pH * 0.7);
+  const px = padX + contentW - pW - 18;
+  const py = curY + 18;
+  ctx.save();
+  drawRoundedRect(ctx, px, py, pW, pH, 12);
+  ctx.clip();
+  if (posterImg) {
+    drawImageCoverTop(ctx, posterImg, px, py, pW, pH, 0.16);
+  } else {
+    ctx.fillStyle = '#1E222B';
+    ctx.fillRect(px, py, pW, pH);
+  }
+  ctx.restore();
+
+  const tRight = px - 22;
+  const tMaxW = tRight - (padX + 24);
+  ctx.font = `800 19px ${bodyFont}`;
+  ctx.fillStyle = '#F2D27A';
+  fillTextRightExact(
+    ctx,
+    truncateTextToWidth(ctx, `القضية حول: ${getDisplayTitle(config.anime).primary}`, tMaxW),
+    tRight,
+    curY + 40,
+    tMaxW
+  );
+
+  ctx.font = `900 ${isStory ? 31 : isSquare ? 24 : 28}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  const takeLines = wrapTextLines(ctx, `"${config.hotTake}"`, tMaxW, 5);
+  const tStep = isStory ? 42 : isSquare ? 33 : 38;
+  const tStartY = curY + Math.max(96, heroH * 0.54 - ((takeLines.length - 1) * tStep) / 2);
+  takeLines.forEach((l, i) => {
+    fillTextRightExact(ctx, l, tRight, tStartY + i * tStep, tMaxW);
+  });
+
+  curY += heroH + 24;
+  const bottomLimit = resolvedStyle.showFooter ? height - 134 : height - 56;
+
+  // 1..10 Meter Scale
+  const meterH = isStory ? 220 : isSquare ? 168 : 190;
+  ctx.save();
+  drawRoundedRect(ctx, padX, curY, contentW, meterH, cardRadius);
+  ctx.fillStyle = palette.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = palette.borderTint;
+  ctx.lineWidth = 1.75;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.font = `800 ${isSquare ? 20 : 23}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  fillTextCenteredExact(
+    ctx,
+    isAnswer
+      ? `درجة الاتفاق في المحكمة: ${config.meterScore} / 10`
+      : 'أين تقف على المقياس؟ (1 أرفض تماماً ← 10 أتفق 100%)',
+    width / 2,
+    curY + 34,
+    contentW - 40
+  );
+
+  const nodeGap = 10;
+  const nodeAreaW = contentW - 48;
+  const nodeW = Math.floor((nodeAreaW - nodeGap * 9) / 10);
+  const nodeH = isSquare ? 62 : 74;
+  const nodeStartX = padX + 24;
+  const nodeY = curY + (isSquare ? 68 : 76);
+  const meterVal = Math.max(1, Math.min(10, Math.round(config.meterScore)));
+
+  for (let n = 1; n <= 10; n += 1) {
+    const nx = nodeStartX + (n - 1) * (nodeW + nodeGap);
+    const active = isAnswer && n === meterVal;
+    const filled = isAnswer && n <= meterVal;
+    const nodeColor =
+      n <= 3 ? '#38BDF8' : n <= 6 ? '#F2D27A' : '#FB7185';
+
+    ctx.save();
+    drawRoundedRect(ctx, nx, nodeY, nodeW, nodeH, 10);
+    ctx.fillStyle = active
+      ? nodeColor
+      : filled
+        ? hexToRgba(nodeColor, 0.35)
+        : 'rgba(255,255,255,0.06)';
+    ctx.fill();
+    ctx.strokeStyle = active ? '#FFFFFF' : hexToRgba(nodeColor, isAnswer ? 0.55 : 0.35);
+    ctx.lineWidth = active ? 3.5 : 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `900 ${isSquare ? 22 : 26}px ${STUDIO_MONO_FONT_FAMILY}`;
+    ctx.fillStyle = active ? '#101318' : '#FFFFFF';
+    fillTextCenteredExact(ctx, String(n), nx + nodeW / 2, nodeY + nodeH / 2 + 1);
+  }
+
+  ctx.font = `700 17px ${bodyFont}`;
+  ctx.fillStyle = '#38BDF8';
+  fillTextCenteredExact(ctx, '1 · أرفض بشدة', nodeStartX + 70, nodeY + nodeH + 22);
+  ctx.fillStyle = '#FB7185';
+  fillTextCenteredExact(ctx, '10 · أتفق تماماً', nodeStartX + nodeAreaW - 70, nodeY + nodeH + 22);
+
+  curY += meterH + 22;
+  const remH = bottomLimit - curY;
+
+  if (!isAnswer) {
+    ctx.save();
+    drawRoundedRect(ctx, padX, curY, contentW, Math.min(120, Math.max(82, remH)), cardRadius);
+    ctx.fillStyle = hexToRgba(accentHex, 0.14);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(accentHex, 0.55);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `800 ${isSquare ? 21 : 25}px ${displayFont}`;
+    ctx.fillStyle = '#F2D27A';
+    fillTextCenteredExact(
+      ctx,
+      'اكتب رقمك من 1 إلى 10 في التعليقات ودافع عن موقفك! ⚖️👇',
+      width / 2,
+      curY + Math.min(120, Math.max(82, remH)) / 2,
+      contentW - 40
+    );
+  } else {
+    // Defense & Prosecution cards side by side
+    const halfW = (contentW - 18) / 2;
+    const cardH = Math.max(150, remH);
+
+    // Defense (Agree) on Right
+    ctx.save();
+    drawRoundedRect(ctx, padX + halfW + 18, curY, halfW, cardH, cardRadius);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `800 20px ${displayFont}`;
+    ctx.fillStyle = '#6EE7B7';
+    fillTextRightExact(ctx, 'حجة المؤيدين 👍', padX + contentW - 22, curY + 34, halfW - 44);
+    ctx.font = `600 ${isSquare ? 18 : 20}px ${bodyFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    const defLines = wrapTextLines(ctx, config.defenseNote, halfW - 44, 4);
+    defLines.forEach((l, i) => {
+      fillTextRightExact(ctx, l, padX + contentW - 22, curY + 74 + i * 30, halfW - 44);
+    });
+
+    // Prosecution (Disagree) on Left
+    ctx.save();
+    drawRoundedRect(ctx, padX, curY, halfW, cardH, cardRadius);
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `800 20px ${displayFont}`;
+    ctx.fillStyle = '#FDA4AF';
+    fillTextRightExact(ctx, 'رد المعارضين 👎', padX + halfW - 22, curY + 34, halfW - 44);
+    ctx.font = `600 ${isSquare ? 18 : 20}px ${bodyFont}`;
+    ctx.fillStyle = '#FFFFFF';
+    const proLines = wrapTextLines(ctx, config.prosecutionNote, halfW - 44, 4);
+    proLines.forEach((l, i) => {
+      fillTextRightExact(ctx, l, padX + halfW - 22, curY + 74 + i * 30, halfW - 44);
+    });
+  }
+
+  drawStudioFooter(ctx, width, height, {
+    handle: config.brand.socialHandle,
+    platforms: config.brand.socialPlatforms,
+    style: resolvedStyle,
+  });
+
+  return canvasToPngResult(canvas);
+}
+
+// ===========================================================================
+// Creative Game 4: Who Am I? 5 Progressive Clues (من أنا؟ 5 تلميحات متدرجة)
+// ===========================================================================
+
+async function renderWhoAmICardsSlide(
+  config: WhoAmICardsGameConfig,
+  role: PuzzleSlideRole
+): Promise<RenderedImageResult> {
+  const isAnswer = role === 'answer';
+  const isStory = config.aspect === 'story_9x16';
+  const isSquare = config.aspect === 'square_1x1';
+  const { canvas, ctx, width, height } = createStudioCanvas(config.aspect);
+
+  const resolvedStyle = await paintStudioBackground(ctx, width, height, config.theme, {
+    useTextureImage: true,
+    accentHex: isAnswer ? 'rgba(52, 211, 153, 0.72)' : undefined,
+    style: config.style,
+  });
+  const palette = STUDIO_THEME_PALETTES[resolvedStyle.theme] ?? STUDIO_THEME_PALETTES.crimson;
+  const displayFont = getDisplayFontForPreset(resolvedStyle.fontPreset);
+  const bodyFont = getBodyFontForPreset(resolvedStyle.fontPreset);
+  const accentHex = resolvedStyle.accentHex || palette.accentHex;
+  const cardRadius = Math.max(10, resolvedStyle.cardRadius + 2);
+
+  const headerBottomY = await drawStudioBrandHeader(
+    ctx,
+    width,
+    config.brand.customLogoUrl,
+    isSquare,
+    resolvedStyle
+  );
+
+  const badgeY = headerBottomY + (isSquare ? 16 : 24);
+  drawSlideBadge(
+    ctx,
+    isAnswer ? 'تم كشف الملف السري ✓' : 'ملف سري · من أنا؟ (5 تلميحات)',
+    width / 2,
+    badgeY,
+    isAnswer,
+    accentHex,
+    displayFont
+  );
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${isStory ? 42 : isSquare ? 31 : 36}px ${displayFont}`;
+  ctx.fillStyle = '#FFFFFF';
+  fillTextCenteredExact(
+    ctx,
+    truncateTextToWidth(
+      ctx,
+      isAnswer ? getDisplayTitle(config.anime).primary : config.promptQuestion || 'من أي تلميح ستعرف الأنمي؟',
+      width - 96
+    ),
+    width / 2,
+    badgeY + (isSquare ? 48 : 58),
+    width - 96
+  );
+
+  const padX = 58;
+  const contentW = width - padX * 2;
+  const topY = badgeY + (isSquare ? 86 : 104);
+  const bottomLimit = resolvedStyle.showFooter ? height - 134 : height - 56;
+
+  if (!isAnswer) {
+    const availH = Math.max(360, bottomLimit - topY - 56);
+    const gapY = isStory ? 18 : isSquare ? 10 : 14;
+    const rowH = Math.floor((availH - gapY * 4) / 5);
+    const pointLabels = ['5 نقاط', '4 نقاط', '3 نقاط', 'نقطتان', 'نقطة 1'];
+    const tierColors = ['#F43F5E', '#F59E0B', '#A855F7', '#38BDF8', '#10B981'];
+
+    config.clues.forEach((clueText, idx) => {
+      const ry = topY + idx * (rowH + gapY);
+      const tColor = tierColors[idx] ?? accentHex;
+
+      ctx.save();
+      drawRoundedRect(ctx, padX, ry, contentW, rowH, cardRadius);
+      ctx.fillStyle = palette.cardBg;
+      ctx.fill();
+      ctx.strokeStyle = hexToRgba(tColor, 0.6);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      const badgeW = isSquare ? 124 : 138;
+      const bx = padX + contentW - badgeW - 14;
+      const by = ry + 12;
+      const bh = rowH - 24;
+      ctx.save();
+      drawRoundedRect(ctx, bx, by, badgeW, bh, 10);
+      ctx.fillStyle = tColor;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = `900 ${isSquare ? 18 : 21}px ${displayFont}`;
+      ctx.fillStyle = idx === 1 || idx === 3 || idx === 4 ? '#101318' : '#FFFFFF';
+      fillTextCenteredExact(ctx, pointLabels[idx], bx + badgeW / 2, by + bh / 2 + 1);
+
+      const textRight = bx - 18;
+      const textMaxW = Math.max(120, textRight - (padX + 20));
+      ctx.font = `700 ${isStory ? 25 : isSquare ? 19 : 22}px ${bodyFont}`;
+      ctx.fillStyle = '#FFFFFF';
+      const lines = wrapTextLines(ctx, clueText, textMaxW, 2);
+      const step = isStory ? 32 : isSquare ? 24 : 28;
+      const startTY = ry + rowH / 2 - ((lines.length - 1) * step) / 2;
+      lines.forEach((l, li) => {
+        fillTextRightExact(ctx, l, textRight, startTY + li * step, textMaxW);
+      });
+    });
+
+    ctx.font = `700 ${isSquare ? 19 : 22}px ${displayFont}`;
+    ctx.fillStyle = '#F2D27A';
+    fillTextCenteredExact(
+      ctx,
+      'كلما خمنت أسرع زادت نقاطك! اكتب نتيجتك (مثلاً: عرفته من 4 نقاط) 👇',
+      width / 2,
+      bottomLimit - 20,
+      contentW
+    );
+  } else {
+    const posterImg = await loadImageSmart(config.anime.coverImage);
+    const posterH = isStory ? 740 : isSquare ? 430 : 580;
+    const posterW = Math.round(posterH * 0.72);
+    const px = (width - posterW) / 2;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.7)';
+    ctx.shadowBlur = 32;
+    drawRoundedRect(ctx, px, topY, posterW, posterH, cardRadius);
+    ctx.fillStyle = '#14171F';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    drawRoundedRect(ctx, px, topY, posterW, posterH, cardRadius);
+    ctx.clip();
+    if (posterImg) {
+      drawImageCoverTop(ctx, posterImg, px, topY, posterW, posterH, 0.16);
+    } else {
+      ctx.fillStyle = '#1E222B';
+      ctx.fillRect(px, topY, posterW, posterH);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = '#34D399';
+    ctx.lineWidth = 4;
+    drawRoundedRect(ctx, px, topY, posterW, posterH, cardRadius);
+    ctx.stroke();
+
+    let curY = topY + posterH + 34;
+    const enTitle = config.anime.title.english || config.anime.title.romaji;
+    if (enTitle) {
+      ctx.font = `700 22px ${STUDIO_MONO_FONT_FAMILY}`;
+      ctx.fillStyle = '#F2D27A';
+      fillTextCenteredExact(ctx, isolateLtr(truncateTextToWidth(ctx, enTitle, contentW)), width / 2, curY, contentW);
+      curY += 34;
+    }
+
+    ctx.font = `600 21px ${bodyFont}`;
+    ctx.fillStyle = '#D4D2CD';
+    fillTextCenteredExact(
+      ctx,
+      truncateTextToWidth(ctx, `${getAnimeMetaSummary(config.anime)}  ·  ${config.seasonLabelAr}`, contentW),
+      width / 2,
+      curY + 6,
+      contentW
+    );
+  }
+
+  drawStudioFooter(ctx, width, height, {
+    handle: config.brand.socialHandle,
+    platforms: config.brand.socialPlatforms,
+    style: resolvedStyle,
+  });
+
+  return canvasToPngResult(canvas);
+}
+
 export async function renderExtendedPuzzleSlideCanvas(
   config: ExtendedPuzzleGameConfig,
   role: PuzzleSlideRole
@@ -3405,6 +4461,18 @@ export async function renderExtendedPuzzleSlideCanvas(
   }
   if (config.kind === 'rank_three') {
     return renderRankThreeSlide(config, role);
+  }
+  if (config.kind === 'budget_squad') {
+    return renderBudgetSquadSlide(config, role);
+  }
+  if (config.kind === 'perk_vs_curse') {
+    return renderPerkVsCurseSlide(config, role);
+  }
+  if (config.kind === 'hot_take_trial') {
+    return renderHotTakeTrialSlide(config, role);
+  }
+  if (config.kind === 'who_am_i_cards') {
+    return renderWhoAmICardsSlide(config, role);
   }
   return renderQuickTriviaSlide(config, role);
 }
@@ -3468,6 +4536,57 @@ export function buildCaptionForExtendedPuzzle(
       'اكتب ترتيبك في التعليقات (مثال: ب ← أ ← ج) قبل التمرير للحل! 👇',
       `تابعنا: ${socialHandle}`,
       '#ترتيب_الأنمي #تحدي_أوتاكو #OtakuFlQma',
+    ].join('\n');
+  }
+  if (config.kind === 'budget_squad') {
+    return [
+      `🪙 ${config.headline}`,
+      `لديك ميزانية ${config.budgetTotal}$ فقط لتختار فريقك من الفئات (5$ ← 1$)!`,
+      '',
+      'اكتب تشكيلتك الـ 15$ في التعليقات ثم مرّر لرؤية تشكيلة الاستوديو! 👇',
+      `تابعنا: ${socialHandle}`,
+      '#تحدي_الميزانية #كوّن_فريقك #ألعاب_أنمي #OtakuFlQma',
+    ].join('\n');
+  }
+  if (config.kind === 'perk_vs_curse') {
+    return [
+      `🔴 ${config.promptTitle || 'هل تضغط الزر؟'}`,
+      `✨ الميزة: ${config.perkText}`,
+      `⚠️ الشرط: ${config.curseText}`,
+      '',
+      'هل تضغط الزر أم ترفض؟ شاركنا قرارك في التعليقات! 👇',
+      `تابعنا: ${socialHandle}`,
+      '#هل_تضغط_الزر #تحدي_الأوتاكو #OtakuFlQma',
+    ].join('\n');
+  }
+  if (config.kind === 'hot_take_trial') {
+    return [
+      `🔥 محاكمة رأي حول "${getDisplayTitle(config.anime).primary}"`,
+      `"${config.hotTake}"`,
+      '',
+      'أين تقف من 1 (أرفض بشدة) إلى 10 (أتفق تماماً)؟ اكتب رقمك في التعليقات! ⚖️👇',
+      `تابعنا: ${socialHandle}`,
+      '#محاكمة_الأنمي #آراء_أوتاكو #OtakuFlQma',
+    ].join('\n');
+  }
+  if (config.kind === 'who_am_i_cards') {
+    return [
+      `🕵️ من أنا؟ تحدي الـ 5 تلميحات المتدرجة!`,
+      config.promptQuestion,
+      '',
+      'من أي تلميح عرفت اسم الأنمي (5 نقاط / 4 / 3 / نقطتان / نقطة)؟ 👇',
+      `تابعنا: ${socialHandle}`,
+      '#من_أنا #ألغاز_الأنمي #OtakuFlQma',
+    ].join('\n');
+  }
+  if (config.quizStyle === 'true_false') {
+    return [
+      `✓✕ تحدي صح أم خطأ للأوتاكو!`,
+      config.question,
+      '',
+      'اكتب (صح) أو (خطأ) في التعليقات قبل التمرير للحل! 👇',
+      `تابعنا: ${socialHandle}`,
+      '#صح_أم_خطأ #كويز_أنمي #OtakuFlQma',
     ].join('\n');
   }
   return [

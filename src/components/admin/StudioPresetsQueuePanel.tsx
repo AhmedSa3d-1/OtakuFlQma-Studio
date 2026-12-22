@@ -272,7 +272,7 @@ export function StudioPresetsQueuePanel({
             <button
               type="button"
               onClick={() => setActiveTab('presets')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-bold ${
+              className={`min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-md py-2 sm:py-1.5 text-xs font-bold ${
                 activeTab === 'presets'
                   ? 'bg-[#E60066] text-white'
                   : 'text-[#434956] dark:text-[#BEBBB5]'
@@ -284,7 +284,7 @@ export function StudioPresetsQueuePanel({
             <button
               type="button"
               onClick={() => setActiveTab('queue')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-bold ${
+              className={`min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-md py-2 sm:py-1.5 text-xs font-bold ${
                 activeTab === 'queue'
                   ? 'bg-[#E60066] text-white'
                   : 'text-[#434956] dark:text-[#BEBBB5]'
@@ -345,11 +345,11 @@ export function StudioPresetsQueuePanel({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => onApplyPreset(preset)}
-                          className="rounded-md bg-[#D4AF37]/15 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/25 dark:text-[#F2D27A]"
+                          className="min-h-[38px] sm:min-h-0 rounded-md bg-[#D4AF37]/15 px-3 sm:px-2.5 py-1.5 sm:py-1 text-xs sm:text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/25 dark:text-[#F2D27A]"
                         >
                           تطبيق
                         </button>
@@ -357,9 +357,9 @@ export function StudioPresetsQueuePanel({
                           type="button"
                           onClick={() => void handleDeletePreset(preset.presetId)}
                           aria-label={`حذف ${preset.name}`}
-                          className="rounded-md p-1 text-rose-500 hover:bg-rose-500/10"
+                          className="inline-flex h-[38px] w-[38px] sm:h-auto sm:w-auto items-center justify-center rounded-md p-1 text-rose-500 hover:bg-rose-500/10"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
                       </div>
                     </div>
@@ -376,22 +376,22 @@ export function StudioPresetsQueuePanel({
                   value={queueTitle}
                   onChange={(e) => setQueueTitle(e.target.value)}
                   placeholder={suggestedTitle || 'عنوان المنشور...'}
-                  className="sm:col-span-2 rounded-lg border border-[#101318]/15 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22]"
+                  className="min-h-[44px] sm:min-h-0 sm:col-span-2 rounded-lg border border-[#101318]/15 bg-white px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22]"
                 />
                 <input
                   type="date"
                   value={scheduledDate}
                   onChange={(e) => setScheduledDate(e.target.value)}
                   aria-label="تاريخ النشر المجدول"
-                  className="rounded-lg border border-[#101318]/15 bg-white px-2 py-1.5 text-xs font-mono-nums outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22]"
+                  className="min-h-[44px] sm:min-h-0 rounded-lg border border-[#101318]/15 bg-white px-2.5 sm:px-2 py-2 sm:py-1.5 text-xs font-mono-nums outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22]"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <select
                   value={queueStatus}
                   onChange={(e) => setQueueStatus(e.target.value as StudioQueueStatus)}
-                  className="rounded-lg border border-[#101318]/15 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-white/15 dark:bg-[#181B22]"
+                  className="min-h-[44px] sm:min-h-0 rounded-lg border border-[#101318]/15 bg-white px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs font-semibold dark:border-white/15 dark:bg-[#181B22]"
                 >
                   <option value="ready">جاهز للنشر</option>
                   <option value="draft">مسودة</option>
@@ -400,7 +400,7 @@ export function StudioPresetsQueuePanel({
                   type="button"
                   onClick={() => void handleEnqueueCurrent()}
                   disabled={enqueuing}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#E60066] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
+                  className="min-h-[44px] sm:min-h-0 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E60066] px-3 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
                 >
                   <CalendarClock className="h-3.5 w-3.5" />
                   <span>إضافة للطابور</span>
@@ -431,7 +431,7 @@ export function StudioPresetsQueuePanel({
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                             {onRestoreQueueItem && item.configJson && (
                               <button
                                 type="button"
@@ -440,7 +440,7 @@ export function StudioPresetsQueuePanel({
                                   setDrawerOpen(false);
                                 }}
                                 title="إعادة فتح هذه المسودة وتعديلها"
-                                className="rounded-md border border-[#E60066]/45 bg-[#E60066]/10 px-2 py-0.5 text-[10px] font-bold text-[#C80058] hover:bg-[#E60066]/20 dark:text-[#FF8AB5] whitespace-nowrap"
+                                className="min-h-[38px] sm:min-h-0 rounded-md border border-[#E60066]/45 bg-[#E60066]/10 px-2.5 sm:px-2 py-1 sm:py-0.5 text-[11px] sm:text-[10px] font-bold text-[#C80058] hover:bg-[#E60066]/20 dark:text-[#FF8AB5] whitespace-nowrap"
                               >
                                 فتح وتعديل
                               </button>
@@ -449,7 +449,7 @@ export function StudioPresetsQueuePanel({
                               type="button"
                               onClick={() => void handleAdvanceStatus(item)}
                               title="انقر لتغيير الحالة"
-                              className={`rounded-md border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${meta.cls}`}
+                              className={`min-h-[38px] sm:min-h-0 rounded-md border px-2.5 sm:px-2 py-1 sm:py-0.5 text-[11px] sm:text-[10px] font-bold whitespace-nowrap ${meta.cls}`}
                             >
                               {meta.label}
                             </button>
@@ -457,21 +457,21 @@ export function StudioPresetsQueuePanel({
                               type="button"
                               onClick={() => void handleCopyQueueCaption(item)}
                               title="نسخ النص"
-                              className="rounded-md p-1 text-[#4B5563] hover:text-[#E60066] dark:text-[#BEBBB5]"
+                              className="inline-flex h-[38px] w-[38px] sm:h-auto sm:w-auto items-center justify-center rounded-md p-1 text-[#4B5563] hover:text-[#E60066] dark:text-[#BEBBB5]"
                             >
                               {copiedId === item.itemId ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                <Check className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-emerald-500" />
                               ) : (
-                                <Copy className="h-3.5 w-3.5" />
+                                <Copy className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                               )}
                             </button>
                             <button
                               type="button"
                               onClick={() => void handleDeleteQueueItem(item.itemId)}
                               title="حذف من الطابور"
-                              className="rounded-md p-1 text-rose-500 hover:bg-rose-500/10"
+                              className="inline-flex h-[38px] w-[38px] sm:h-auto sm:w-auto items-center justify-center rounded-md p-1 text-rose-500 hover:bg-rose-500/10"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             </button>
                           </div>
                         </div>

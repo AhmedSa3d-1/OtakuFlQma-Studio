@@ -456,11 +456,11 @@ export function AdminSeasonsManager({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[#101318]/12 bg-white p-1 dark:border-white/10 dark:bg-[#181B22]">
+          <div className="inline-flex w-full sm:w-auto rounded-lg border border-[#101318]/12 bg-white p-1 dark:border-white/10 dark:bg-[#181B22]">
             <button
               type="button"
               onClick={() => setTab('list')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[40px] sm:min-h-0 flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
                 tab === 'list'
                   ? 'bg-[#E60066] text-white'
                   : 'text-[#4B5563] dark:text-[#BEBBB5]'
@@ -472,7 +472,7 @@ export function AdminSeasonsManager({
             <button
               type="button"
               onClick={() => setTab('calendar')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`min-h-[40px] sm:min-h-0 flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
                 tab === 'calendar'
                   ? 'bg-[#E60066] text-white'
                   : 'text-[#4B5563] dark:text-[#BEBBB5]'
@@ -490,7 +490,7 @@ export function AdminSeasonsManager({
                 setModalError(null);
                 setShowCreate(true);
               }}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#E60066] px-4 py-2 text-xs font-bold text-white hover:bg-[#FF1A75]"
+              className="min-h-[42px] sm:min-h-0 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-[#E60066] px-4 py-2 text-xs font-bold text-white hover:bg-[#FF1A75]"
             >
               <Plus className="h-4 w-4" />
               إنشاء موسم جديد
@@ -541,7 +541,7 @@ export function AdminSeasonsManager({
                       type="button"
                       disabled={!canManage || quickCreatingKey === preset.seasonKey}
                       onClick={() => handleQuickInit2027(preset)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E60066]/45 bg-[#E60066]/10 px-2.5 py-1.5 text-[11px] font-bold text-[#C80058] dark:text-[#FF4D94] hover:bg-[#E60066]/20 disabled:opacity-50"
+                      className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg border border-[#E60066]/45 bg-[#E60066]/10 px-2.5 py-1.5 text-[11px] font-bold text-[#C80058] dark:text-[#FF4D94] hover:bg-[#E60066]/20 disabled:opacity-50"
                     >
                       <Plus className="h-3 w-3" />
                       {quickCreatingKey === preset.seasonKey
@@ -554,11 +554,11 @@ export function AdminSeasonsManager({
             </div>
 
             {/* Status Filter Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#101318]/10 bg-white dark:border-white/[0.08] dark:bg-[#181B22] px-4 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#101318]/10 bg-white dark:border-white/[0.08] dark:bg-[#181B22] px-3.5 sm:px-4 py-2.5">
               <span className="text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
                 تصفية حسب حالة الظهور:
               </span>
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {(
                   [
                     { key: 'all', label: 'الكل', count: filterCounts.all },
@@ -572,7 +572,7 @@ export function AdminSeasonsManager({
                     type="button"
                     data-testid={`season-filter-${item.key}`}
                     onClick={() => setStatusFilter(item.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`min-h-[38px] sm:min-h-0 shrink-0 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                       statusFilter === item.key
                         ? 'border-[#E60066] bg-[#E60066] text-white'
                         : 'border-[#101318]/12 bg-[#F6F7F9] text-[#4B5563] hover:text-[#101318] dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5] dark:hover:text-[#F5F5F5]'
@@ -718,7 +718,7 @@ export function AdminSeasonsManager({
                         <button
                           type="button"
                           onClick={() => openEditModal(s)}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#101318]/15 dark:border-white/15 px-2.5 py-1 text-[11px] font-semibold text-[#101318] dark:text-[#F5F5F5] hover:border-[#E60066]"
+                          className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-md border border-[#101318]/15 dark:border-white/15 px-2.5 py-1 text-[11px] font-semibold text-[#101318] dark:text-[#F5F5F5] hover:border-[#E60066]"
                         >
                           <Edit3 className="h-3 w-3" />
                           تعديل
@@ -728,7 +728,7 @@ export function AdminSeasonsManager({
                         <button
                           type="button"
                           onClick={() => handleQuickToggleVoting(s)}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          className={`min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
                             s.votingOpen
                               ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                               : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
@@ -757,7 +757,7 @@ export function AdminSeasonsManager({
                               ? void handleToggleHide(s, false)
                               : setConfirmHideSeason(s)
                           }
-                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                          className={`min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                             isHidden
                               ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
                               : 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
@@ -780,7 +780,7 @@ export function AdminSeasonsManager({
                         <button
                           type="button"
                           onClick={() => handleSetActive(s)}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#D4AF65]/40 bg-[#D4AF65]/12 px-2.5 py-1 text-[11px] font-semibold text-[#9A721E] dark:text-[#D4AF65] hover:bg-[#D4AF65]/20"
+                          className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-md border border-[#D4AF65]/40 bg-[#D4AF65]/12 px-2.5 py-1 text-[11px] font-semibold text-[#9A721E] dark:text-[#D4AF65] hover:bg-[#D4AF65]/20"
                         >
                           <CheckCircle2 className="h-3 w-3" />
                           تفعيل كحالي
@@ -793,7 +793,7 @@ export function AdminSeasonsManager({
                         type="button"
                         onClick={() => onJumpToAnimeSeason(s.seasonKey)}
                         title="عرض أنميات هذا الموسم"
-                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[#E60066] hover:bg-[#E60066]/10"
+                        className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[#E60066] hover:bg-[#E60066]/10"
                       >
                         <ExternalLink className="h-3 w-3" />
                         الأنميات
@@ -803,7 +803,7 @@ export function AdminSeasonsManager({
                           type="button"
                           onClick={() => handleQuickArchive(s)}
                           title={s.isArchived ? 'إلغاء الأرشفة' : 'أرشفة الموسم'}
-                          className="rounded-md p-1.5 text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-[#F5F5F5]"
+                          className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md sm:p-1.5 text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-[#F5F5F5]"
                         >
                           <Archive className="h-3.5 w-3.5" />
                         </button>
@@ -830,7 +830,7 @@ export function AdminSeasonsManager({
             <select
               value={calendarSeasonKey}
               onChange={(e) => setCalendarSeasonKey(e.target.value)}
-              className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+              className="min-h-[42px] sm:min-h-0 w-full sm:w-auto rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
             >
               {seasons.map((s) => (
                 <option key={s.seasonKey} value={s.seasonKey}>
@@ -936,13 +936,18 @@ export function AdminSeasonsManager({
             noValidate
             onSubmit={handleCreate}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] p-6 space-y-4"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] p-4 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between border-b border-[#101318]/10 dark:border-white/10 pb-3">
               <h3 className="font-display text-lg font-bold text-[#101318] dark:text-[#F5F5F5]">
                 إنشاء موسم جديد
               </h3>
-              <button type="button" onClick={() => setShowCreate(false)}>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-lg"
+                aria-label="إغلاق"
+              >
                 <X className="h-4 w-4 text-[#4B5563] dark:text-[#BEBBB5]" />
               </button>
             </div>
@@ -957,7 +962,7 @@ export function AdminSeasonsManager({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
                   الفصل
@@ -965,7 +970,7 @@ export function AdminSeasonsManager({
                 <select
                   value={newSeasonName}
                   onChange={(e) => setNewSeasonName(e.target.value as SeasonName)}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 >
                   {SEASON_NAMES.map((sn) => (
                     <option key={sn.value} value={sn.value}>
@@ -985,12 +990,12 @@ export function AdminSeasonsManager({
                   value={newYear}
                   onChange={(e) => setNewYear(Number(e.target.value))}
                   required
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
                   الاسم بالعربية (اختياري)
@@ -1000,7 +1005,7 @@ export function AdminSeasonsManager({
                   value={newLabelAr}
                   onChange={(e) => setNewLabelAr(e.target.value)}
                   placeholder="مثال: ربيع 2028"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
               <div>
@@ -1013,12 +1018,12 @@ export function AdminSeasonsManager({
                   value={newLabelEn}
                   onChange={(e) => setNewLabelEn(e.target.value)}
                   placeholder="Spring 2028"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
                   حالة الموسم
@@ -1026,7 +1031,7 @@ export function AdminSeasonsManager({
                 <select
                   value={newStatus}
                   onChange={(e) => setNewStatus(e.target.value as SeasonLifecycleStatus)}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 >
                   <option value="upcoming">قادم</option>
                   <option value="active">نشط حاليًا</option>
@@ -1045,13 +1050,13 @@ export function AdminSeasonsManager({
                   value={newSortOrder}
                   onChange={(e) => setNewSortOrder(e.target.value)}
                   placeholder="تلقائي"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-4 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
+            <div className="flex flex-wrap gap-3 sm:gap-4 pt-1">
+              <label className="inline-flex min-h-[40px] sm:min-h-0 cursor-pointer items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
                 <input
                   type="checkbox"
                   checked={newVotingOpen}
@@ -1060,7 +1065,7 @@ export function AdminSeasonsManager({
                 />
                 فتح التصويت المجتمعي لهذا الموسم
               </label>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
+              <label className="inline-flex min-h-[40px] sm:min-h-0 cursor-pointer items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
                 <input
                   type="checkbox"
                   checked={newSetActive}
@@ -1071,18 +1076,18 @@ export function AdminSeasonsManager({
               </label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-[#101318]/10 dark:border-white/10">
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-[#101318]/10 dark:border-white/10">
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="rounded-lg border border-[#101318]/15 px-4 py-2 text-xs font-semibold text-[#4B5563] dark:border-white/15 dark:text-[#BEBBB5]"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-[#101318]/15 px-4 py-2 text-xs font-semibold text-[#4B5563] dark:border-white/15 dark:text-[#BEBBB5]"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={creating}
-                className="rounded-lg bg-[#E60066] px-5 py-2 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
+                className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#E60066] px-5 py-2 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
               >
                 {creating ? 'جارٍ الإنشاء...' : 'إنشاء الموسم'}
               </button>
@@ -1097,19 +1102,24 @@ export function AdminSeasonsManager({
           role="dialog"
           aria-modal="true"
           onClick={() => setEditing(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4 backdrop-blur-sm"
         >
           <form
             noValidate
             onSubmit={handleSaveEdit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] p-6 space-y-4"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] p-4 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between border-b border-[#101318]/10 dark:border-white/10 pb-3">
               <h3 className="font-display text-lg font-bold text-[#101318] dark:text-[#F5F5F5]">
                 تعديل موسم: {editing.seasonKey}
               </h3>
-              <button type="button" onClick={() => setEditing(null)}>
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-lg"
+                aria-label="إغلاق"
+              >
                 <X className="h-4 w-4 text-[#4B5563] dark:text-[#BEBBB5]" />
               </button>
             </div>
@@ -1124,7 +1134,7 @@ export function AdminSeasonsManager({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
                   الاسم بالعربية
@@ -1134,7 +1144,7 @@ export function AdminSeasonsManager({
                   required
                   value={editLabelAr}
                   onChange={(e) => setEditLabelAr(e.target.value)}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
               <div>
@@ -1147,12 +1157,12 @@ export function AdminSeasonsManager({
                   required
                   value={editLabelEn}
                   onChange={(e) => setEditLabelEn(e.target.value)}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]">
                   حالة الموسم
@@ -1160,7 +1170,7 @@ export function AdminSeasonsManager({
                 <select
                   value={editStatus}
                   onChange={(e) => setEditStatus(e.target.value as SeasonLifecycleStatus)}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 >
                   <option value="upcoming">قادم</option>
                   <option value="active">نشط حاليًا</option>
@@ -1180,7 +1190,7 @@ export function AdminSeasonsManager({
                   value={editSortOrder}
                   onChange={(e) => setEditSortOrder(e.target.value)}
                   placeholder="تلقائي"
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
             </div>
@@ -1195,7 +1205,7 @@ export function AdminSeasonsManager({
                   dir="ltr"
                   value={editVotingStart}
                   onChange={(e) => setEditVotingStart(e.target.value)}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
               <div>
@@ -1207,13 +1217,13 @@ export function AdminSeasonsManager({
                   dir="ltr"
                   value={editVotingEnd}
                   onChange={(e) => setEditVotingEnd(e.target.value)}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2 text-xs text-[#101318] dark:text-[#F5F5F5]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-4 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
+            <div className="flex flex-wrap gap-3 sm:gap-4 pt-1">
+              <label className="inline-flex min-h-[40px] sm:min-h-0 cursor-pointer items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
                 <input
                   type="checkbox"
                   checked={editVotingOpen}
@@ -1222,7 +1232,7 @@ export function AdminSeasonsManager({
                 />
                 التصويت مفتوح للمجتمع
               </label>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
+              <label className="inline-flex min-h-[40px] sm:min-h-0 cursor-pointer items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
                 <input
                   type="checkbox"
                   checked={editHidden}
@@ -1231,7 +1241,7 @@ export function AdminSeasonsManager({
                 />
                 إخفاء الموسم عن الزوار (مخفي)
               </label>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
+              <label className="inline-flex min-h-[40px] sm:min-h-0 cursor-pointer items-center gap-2 text-xs font-semibold text-[#101318] dark:text-[#F5F5F5]">
                 <input
                   type="checkbox"
                   checked={editArchived}
@@ -1242,18 +1252,18 @@ export function AdminSeasonsManager({
               </label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-[#101318]/10 dark:border-white/10">
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-[#101318]/10 dark:border-white/10">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="rounded-lg border border-[#101318]/15 px-4 py-2 text-xs font-semibold text-[#4B5563] dark:border-white/15 dark:text-[#BEBBB5]"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-[#101318]/15 px-4 py-2 text-xs font-semibold text-[#4B5563] dark:border-white/15 dark:text-[#BEBBB5]"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={savingEdit}
-                className="rounded-lg bg-[#E60066] px-5 py-2 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
+                className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#E60066] px-5 py-2 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
               >
                 {savingEdit ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
               </button>

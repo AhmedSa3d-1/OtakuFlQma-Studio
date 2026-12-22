@@ -178,6 +178,8 @@ export function AdminDashboardView({
   const [activeSection, setActiveSection] = useState<AdminSectionId>('post_studio');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [bannerCollapsedMobile, setBannerCollapsedMobile] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   // Cross-section focus state
@@ -192,6 +194,7 @@ export function AdminDashboardView({
   const [searching, setSearching] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const mobileSearchBoxRef = useRef<HTMLDivElement>(null);
 
   // Toast Feedback
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -330,7 +333,10 @@ export function AdminDashboardView({
   // Close search dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inDesktop = searchBoxRef.current?.contains(target);
+      const inMobile = mobileSearchBoxRef.current?.contains(target);
+      if (!inDesktop && !inMobile) {
         setSearchOpen(false);
       }
     };
@@ -491,7 +497,11 @@ export function AdminDashboardView({
       }
       setActiveSection(section);
       setSearchOpen(false);
+      setMobileSearchOpen(false);
       setMobileDrawerOpen(false);
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     },
     [isLocalStudioOnly, showToast]
   );
@@ -544,14 +554,14 @@ export function AdminDashboardView({
   // Unauthenticated View (Google Cloud Auth or Passcode)
   if (!effectiveToken || !effectiveUser) {
     return (
-      <section className="mx-auto max-w-md px-4 py-14 sm:py-20">
+      <section className="mx-auto max-w-md px-3 py-8 sm:px-4 sm:py-20">
         <form
           noValidate
           onSubmit={handleAuthSubmit}
-          className="rounded-2xl border border-[#101318]/12 bg-white dark:border-white/12 dark:bg-[#181B22] surface-elevated p-6 sm:p-8 space-y-5"
+          className="rounded-2xl border border-[#101318]/12 bg-white dark:border-white/12 dark:bg-[#181B22] surface-elevated p-5 sm:p-8 space-y-5"
         >
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E60066]/15 text-[#E60066]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E60066]/15 text-[#E60066]">
               {needsSetup ? <KeyRound className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
             </div>
             <div>
@@ -579,7 +589,7 @@ export function AdminDashboardView({
               onClick={handleGoogleLogin}
               disabled={googleAuthLoading}
               data-testid="admin-google-login-btn"
-              className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#D4AF65]/45 bg-[#101318] dark:bg-white/[0.06] py-2.5 text-sm font-bold text-white hover:bg-[#1E222B] dark:hover:bg-white/[0.12] disabled:opacity-60 transition-colors"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#D4AF65]/45 bg-[#101318] dark:bg-white/[0.06] py-2.5 text-sm font-bold text-white hover:bg-[#1E222B] dark:hover:bg-white/[0.12] disabled:opacity-60 transition-colors"
             >
               <Cloud className="h-4 w-4 text-[#D4AF65]" />
               <span>
@@ -596,7 +606,7 @@ export function AdminDashboardView({
               <button
                 type="button"
                 onClick={() => void signOutFirebase()}
-                className="underline font-bold shrink-0"
+                className="min-h-[36px] underline font-bold shrink-0"
               >
                 تبديل الحساب
               </button>
@@ -642,7 +652,7 @@ export function AdminDashboardView({
                     value={usernameInput}
                     onChange={(e) => setUsernameInput(e.target.value)}
                     placeholder="admin"
-                    className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+                    className="min-h-[46px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-base sm:text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
                   />
                 </div>
 
@@ -656,7 +666,7 @@ export function AdminDashboardView({
                       value={displayNameInput}
                       onChange={(e) => setDisplayNameInput(e.target.value)}
                       placeholder="المدير العام"
-                      className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+                      className="min-h-[46px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-base sm:text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
                     />
                   </div>
                 )}
@@ -673,7 +683,7 @@ export function AdminDashboardView({
                     value={passcodeInput}
                     onChange={(e) => setPasscodeInput(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+                    className="min-h-[46px] w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-base sm:text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
                   />
                 </div>
               </div>
@@ -681,7 +691,7 @@ export function AdminDashboardView({
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full rounded-xl bg-[#E60066] py-2.5 text-sm font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
+                className="min-h-[48px] w-full rounded-xl bg-[#E60066] py-2.5 text-sm font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60"
               >
                 {authLoading
                   ? 'جارٍ التحقق...'
@@ -719,7 +729,7 @@ export function AdminDashboardView({
                     <button
                       type="button"
                       onClick={handleResetLocalPasscode}
-                      className="text-[11px] font-bold text-[#E60066] hover:underline"
+                      className="min-h-[36px] text-[11px] font-bold text-[#E60066] hover:underline"
                     >
                       تغيير / مسح الرمز
                     </button>
@@ -733,7 +743,7 @@ export function AdminDashboardView({
                   value={localPasscodeInput}
                   onChange={(e) => setLocalPasscodeInput(e.target.value)}
                   placeholder={localPasscodeConfigured ? '••••••••' : 'اكتب رمزاً من 4 أحرف/أرقام فأكثر'}
-                  className="w-full rounded-lg border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+                  className="min-h-[46px] w-full rounded-lg border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#101318] px-3 py-2.5 text-base sm:text-sm text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
                 />
               </div>
 
@@ -741,7 +751,7 @@ export function AdminDashboardView({
                 type="submit"
                 disabled={localPasscodeLoading || localPasscodeInput.trim().length < 4}
                 data-testid="local-studio-passcode-submit-btn"
-                className="w-full rounded-xl bg-[#E60066] py-2.5 text-sm font-bold text-white hover:bg-[#FF1A75] disabled:opacity-55"
+                className="min-h-[48px] w-full rounded-xl bg-[#E60066] py-2.5 text-sm font-bold text-white hover:bg-[#FF1A75] disabled:opacity-55"
               >
                 {localPasscodeLoading
                   ? 'جارٍ التحقق...'
@@ -832,8 +842,92 @@ export function AdminDashboardView({
     </nav>
   );
 
+  const activeSectionMeta = NAV_ITEMS.find((n) => n.id === activeSection) ?? NAV_ITEMS[0];
+
+  const renderSearchDropdown = () => {
+    if (!searchOpen || !searchResults) return null;
+    return (
+      <div className="absolute right-0 left-0 top-full z-40 mt-1.5 max-h-80 overflow-y-auto rounded-xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] shadow-2xl p-3 space-y-3 text-xs">
+        {searchResults.anime.length === 0 &&
+        searchResults.seasons.length === 0 &&
+        searchResults.pages.length === 0 &&
+        searchResults.logs.length === 0 ? (
+          <p className="py-4 text-center text-[#4B5563] dark:text-[#BEBBB5]">
+            لا توجد نتائج مطابقة لـ "{searchQuery}"
+          </p>
+        ) : (
+          <>
+            {searchResults.anime.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
+                  الأنميات
+                </p>
+                {searchResults.anime.map((a) => (
+                  <button
+                    key={`${a.seasonKey}-${a.id}`}
+                    type="button"
+                    onClick={() => jumpToAnimeEditor(a.seasonKey, a.id)}
+                    className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
+                  >
+                    <span className="font-semibold text-[#101318] dark:text-[#F5F5F5] truncate">
+                      {a.title}
+                    </span>
+                    <span className="font-mono-nums text-[10px] text-[#4B5563] dark:text-[#BEBBB5] shrink-0">
+                      {a.seasonKey}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {searchResults.seasons.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
+                  المواسم
+                </p>
+                {searchResults.seasons.map((s) => (
+                  <button
+                    key={s.seasonKey}
+                    type="button"
+                    onClick={() => navigateSection('seasons')}
+                    className="flex min-h-[42px] w-full items-center justify-between rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
+                  >
+                    <span className="font-semibold text-[#101318] dark:text-[#F5F5F5]">
+                      {s.labelAr}
+                    </span>
+                    <span className="font-mono-nums text-[10px] text-[#4B5563] dark:text-[#BEBBB5]">
+                      {s.seasonKey}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {searchResults.pages.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
+                  صفحات المحتوى
+                </p>
+                {searchResults.pages.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => navigateSection('content')}
+                    className="block min-h-[42px] w-full rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
+                  >
+                    <p className="font-semibold text-[#101318] dark:text-[#F5F5F5]">
+                      {p.title}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="mx-auto max-w-[1600px] overflow-x-hidden px-2 py-3 sm:px-4 sm:py-4 lg:px-6">
+    <div className="mx-auto max-w-[1600px] overflow-x-clip px-1.5 py-2 sm:px-4 sm:py-4 lg:px-6">
       <div className="flex min-h-[calc(100vh-9rem)] max-w-full overflow-x-clip rounded-2xl border border-[#101318]/12 bg-[#F6F7F9] dark:border-white/[0.08] dark:bg-[#101318]">
         {/* Desktop Collapsible Sidebar */}
         <aside
@@ -884,7 +978,7 @@ export function AdminDashboardView({
                   type="button"
                   onClick={() => setMobileDrawerOpen(false)}
                   aria-label="إغلاق قائمة الإدارة"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#101318]/12 text-[#4B5563] hover:text-[#101318] dark:border-white/12 dark:text-[#BEBBB5] dark:hover:text-white"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#101318]/12 text-[#4B5563] hover:text-[#101318] dark:border-white/12 dark:text-[#BEBBB5] dark:hover:text-white"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -896,293 +990,303 @@ export function AdminDashboardView({
 
         {/* Workspace Main Column */}
         <div className="flex flex-1 flex-col min-w-0">
-          {/* Topbar */}
-          <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-[#101318]/10 bg-white/95 dark:border-white/[0.08] dark:bg-[#181B22]/95 px-3 sm:px-4 py-2.5 backdrop-blur-sm">
-            <div className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px]">
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(true)}
-                aria-label="فتح قائمة الإدارة"
-                aria-expanded={mobileDrawerOpen}
-                className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-2.5 text-xs font-bold text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] lg:hidden"
-              >
-                <Menu className="h-4 w-4 shrink-0" />
-                <span className="md:hidden">القائمة</span>
-              </button>
+          {/* Compact Single-Row Mobile Topbar + Full Desktop Topbar */}
+          <header className="sticky top-0 z-30 border-b border-[#101318]/10 bg-white/95 dark:border-white/[0.08] dark:bg-[#181B22]/95 px-2.5 sm:px-4 py-1.5 sm:py-2.5 backdrop-blur-md">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(true)}
+                  aria-label="فتح قائمة الإدارة"
+                  aria-expanded={mobileDrawerOpen}
+                  className="inline-flex h-10 w-10 sm:w-auto sm:px-2.5 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#101318]/15 bg-[#F6F7F9] text-xs font-bold text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] lg:hidden"
+                >
+                  <Menu className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">القائمة</span>
+                </button>
 
-              {/* Global Search (CMS/Cloud only) or Local Studio Label */}
-              {isLocalStudioOnly ? (
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-display text-xs sm:text-sm font-bold text-[#101318] dark:text-[#F5F5F5] truncate">
-                    استوديو التصميم المحلي — OtakuFlQma
-                  </span>
-                </div>
-              ) : (
-                <div ref={searchBoxRef} className="relative flex-1 min-w-0 max-w-md">
-                  <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4B5563] dark:text-[#BEBBB5]" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onFocus={() => searchResults && setSearchOpen(true)}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="بحث شامل: أنمي، موسم، صفحة، سجل نشاط..."
-                    className="min-h-[42px] md:min-h-0 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] pr-9 pl-3 py-1.5 text-xs text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
-                  />
-                  {searching && (
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-[#E60066]">
-                      ...
+                {/* Mobile compact section title + optional search toggle */}
+                <span className="font-display text-xs font-extrabold text-[#101318] dark:text-white truncate sm:hidden">
+                  {activeSectionMeta.label}
+                </span>
+
+                {/* Desktop/Tablet Inline Search or Local Studio Label */}
+                {isLocalStudioOnly ? (
+                  <div className="hidden sm:flex items-center gap-2 min-w-0">
+                    <span className="font-display text-xs sm:text-sm font-bold text-[#101318] dark:text-[#F5F5F5] truncate">
+                      استوديو التصميم المحلي — OtakuFlQma
                     </span>
-                  )}
-
-                  {searchOpen && searchResults && (
-                    <div className="absolute right-0 left-0 top-full z-40 mt-1.5 max-h-96 overflow-y-auto rounded-xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] shadow-2xl p-3 space-y-3 text-xs">
-                      {searchResults.anime.length === 0 &&
-                      searchResults.seasons.length === 0 &&
-                      searchResults.pages.length === 0 &&
-                      searchResults.logs.length === 0 ? (
-                        <p className="py-4 text-center text-[#4B5563] dark:text-[#BEBBB5]">
-                          لا توجد نتائج مطابقة لـ "{searchQuery}"
-                        </p>
-                      ) : (
-                        <>
-                          {searchResults.anime.length > 0 && (
-                            <div className="space-y-1">
-                              <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
-                                الأنميات
-                              </p>
-                              {searchResults.anime.map((a) => (
-                                <button
-                                  key={`${a.seasonKey}-${a.id}`}
-                                  type="button"
-                                  onClick={() => jumpToAnimeEditor(a.seasonKey, a.id)}
-                                  className="flex w-full items-center justify-between gap-2 rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
-                                >
-                                  <span className="font-semibold text-[#101318] dark:text-[#F5F5F5] truncate">
-                                    {a.title}
-                                  </span>
-                                  <span className="font-mono-nums text-[10px] text-[#4B5563] dark:text-[#BEBBB5] shrink-0">
-                                    {a.seasonKey}
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                          {searchResults.seasons.length > 0 && (
-                            <div className="space-y-1">
-                              <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
-                                المواسم
-                              </p>
-                              {searchResults.seasons.map((s) => (
-                                <button
-                                  key={s.seasonKey}
-                                  type="button"
-                                  onClick={() => navigateSection('seasons')}
-                                  className="flex w-full items-center justify-between rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
-                                >
-                                  <span className="font-semibold text-[#101318] dark:text-[#F5F5F5]">
-                                    {s.labelAr}
-                                  </span>
-                                  <span className="font-mono-nums text-[10px] text-[#4B5563] dark:text-[#BEBBB5]">
-                                    {s.seasonKey}
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                          {searchResults.pages.length > 0 && (
-                            <div className="space-y-1">
-                              <p className="text-[10px] font-bold text-[#9A721E] dark:text-[#D4AF65]">
-                                صفحات المحتوى
-                              </p>
-                              {searchResults.pages.map((p) => (
-                                <button
-                                  key={p.id}
-                                  type="button"
-                                  onClick={() => navigateSection('content')}
-                                  className="block w-full rounded-lg p-2 text-right hover:bg-[#F6F7F9] dark:hover:bg-[#101318]"
-                                >
-                                  <p className="font-semibold text-[#101318] dark:text-[#F5F5F5]">
-                                    {p.title}
-                                  </p>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Right Controls */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                title={
-                  isCloudStorage
-                    ? 'التعديلات والقوالب تُحفظ سحابيًا في Firebase Cloud Firestore'
-                    : isLocalStudioOnly
-                      ? 'وضع الاستوديو المحلي: القوالب والطابور تُحفظ محليًا في هذا المتصفح'
-                      : 'التعديلات تُحفظ محليًا في قاعدة SQLite على السيرفر'
-                }
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap ${
-                  isCloudStorage
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : isLocalStudioOnly
-                      ? 'border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300'
-                      : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
-                }`}
-              >
-                {isCloudStorage ? (
-                  <Cloud className="h-3.5 w-3.5 shrink-0" />
+                  </div>
                 ) : (
-                  <Database className="h-3.5 w-3.5 shrink-0" />
+                  <div ref={searchBoxRef} className="relative hidden sm:block flex-1 min-w-0 max-w-md">
+                    <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4B5563] dark:text-[#BEBBB5]" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onFocus={() => searchResults && setSearchOpen(true)}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="بحث شامل: أنمي، موسم، صفحة، سجل نشاط..."
+                      className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] pr-9 pl-3 py-1.5 text-xs text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+                    />
+                    {searching && (
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-[#E60066]">
+                        ...
+                      </span>
+                    )}
+                    {renderSearchDropdown()}
+                  </div>
                 )}
-                <span>
-                  {isCloudStorage
-                    ? 'سحابي Firestore'
-                    : isLocalStudioOnly
-                      ? 'استوديو محلي'
-                      : 'محلي SQLite'}
-                </span>
-              </span>
-
-              {firebaseIsAdmin ? (
-                <button
-                  type="button"
-                  onClick={handleCloudSync}
-                  disabled={cloudSyncing}
-                  title="مزامنة البيانات المحلية إلى Firebase Cloud Firestore"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
-                  <span className="hidden sm:inline">
-                    {cloudSyncing ? 'جارٍ المزامنة...' : 'متصل بـ Firestore'}
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={googleAuthLoading}
-                  title="اربط حساب Google لحفظ التعديلات في سحابة Firebase Firestore بشكل دائم"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
-                >
-                  <Cloud className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">ربط Google للسحابة</span>
-                </button>
-              )}
-
-              {!isLocalStudioOnly && (
-                <button
-                  type="button"
-                  onClick={() => navigateSection('notifications')}
-                  aria-label="الإشعارات"
-                  className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[#101318]/15 dark:border-white/15 text-[#4B5563] dark:text-[#BEBBB5] hover:text-[#101318] dark:hover:text-[#F5F5F5]"
-                >
-                  <Bell className="h-4 w-4" />
-                  {unreadNotifications > 0 && (
-                    <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E60066] px-1 font-mono-nums text-[9px] font-bold text-white">
-                      {unreadNotifications}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              <div className="hidden md:flex flex-col items-end px-2 leading-tight">
-                <span className="text-xs font-bold text-[#101318] dark:text-[#F5F5F5]">
-                  {effectiveUser.displayName}
-                </span>
-                <span className="text-[10px] text-[#9A721E] dark:text-[#D4AF65]">
-                  {isLocalStudioOnly ? 'وضع التصميم المحلي' : ROLE_LABELS_AR[effectiveUser.role]}
-                </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  verifiedTokenRef.current = null;
-                  onTokenChangeRef.current(null);
-                  setSessionUser(null);
-                  setLocalStudioSessionActive(false);
-                  setLocalStudioUnlocked(false);
-                  void signOutFirebase();
-                }}
-                title="تسجيل الخروج"
-                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 px-2.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-500/10"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">خروج</span>
-              </button>
+              {/* Right Controls (compact icons on <sm, full labels on sm+) */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {!isLocalStudioOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileSearchOpen((o) => !o)}
+                    aria-label="بحث شامل"
+                    aria-expanded={mobileSearchOpen}
+                    className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border text-xs sm:hidden ${
+                      mobileSearchOpen
+                        ? 'border-[#E60066] bg-[#E60066]/10 text-[#E60066]'
+                        : 'border-[#101318]/15 bg-[#F6F7F9] text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-white'
+                    }`}
+                  >
+                    <Search className="h-4 w-4" />
+                  </button>
+                )}
+
+                <span
+                  title={
+                    isCloudStorage
+                      ? 'التعديلات والقوالب تُحفظ سحابيًا في Firebase Cloud Firestore'
+                      : isLocalStudioOnly
+                        ? 'وضع الاستوديو المحلي: القوالب والطابور تُحفظ محليًا في هذا المتصفح'
+                        : 'التعديلات تُحفظ محليًا في قاعدة SQLite على السيرفر'
+                  }
+                  className={`inline-flex h-10 sm:h-auto items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 sm:py-1.5 text-[11px] font-bold whitespace-nowrap ${
+                    isCloudStorage
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : isLocalStudioOnly
+                        ? 'border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                        : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                  }`}
+                >
+                  {isCloudStorage ? (
+                    <Cloud className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Database className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {isCloudStorage
+                      ? 'سحابي Firestore'
+                      : isLocalStudioOnly
+                        ? 'استوديو محلي'
+                        : 'محلي SQLite'}
+                  </span>
+                </span>
+
+                {firebaseIsAdmin ? (
+                  <button
+                    type="button"
+                    onClick={handleCloudSync}
+                    disabled={cloudSyncing}
+                    title="مزامنة البيانات المحلية إلى Firebase Cloud Firestore"
+                    aria-label="مزامنة سحابية"
+                    className="inline-flex h-10 sm:h-auto min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 sm:py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
+                    <span className="hidden sm:inline">
+                      {cloudSyncing ? 'جارٍ المزامنة...' : 'متصل بـ Firestore'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    disabled={googleAuthLoading}
+                    title="اربط حساب Google لحفظ التعديلات في سحابة Firebase Firestore بشكل دائم"
+                    aria-label="ربط Google للسحابة"
+                    className="inline-flex h-10 sm:h-auto min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/10 px-2.5 sm:py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
+                  >
+                    <Cloud className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">ربط Google للسحابة</span>
+                  </button>
+                )}
+
+                {!isLocalStudioOnly && (
+                  <button
+                    type="button"
+                    onClick={() => navigateSection('notifications')}
+                    aria-label="الإشعارات"
+                    className="relative flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-[#101318]/15 dark:border-white/15 text-[#4B5563] dark:text-[#BEBBB5] hover:text-[#101318] dark:hover:text-[#F5F5F5]"
+                  >
+                    <Bell className="h-4 w-4" />
+                    {unreadNotifications > 0 && (
+                      <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E60066] px-1 font-mono-nums text-[9px] font-bold text-white">
+                        {unreadNotifications}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                <div className="hidden md:flex flex-col items-end px-2 leading-tight">
+                  <span className="text-xs font-bold text-[#101318] dark:text-[#F5F5F5]">
+                    {effectiveUser.displayName}
+                  </span>
+                  <span className="text-[10px] text-[#9A721E] dark:text-[#D4AF65]">
+                    {isLocalStudioOnly ? 'وضع التصميم المحلي' : ROLE_LABELS_AR[effectiveUser.role]}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    verifiedTokenRef.current = null;
+                    onTokenChangeRef.current(null);
+                    setSessionUser(null);
+                    setLocalStudioSessionActive(false);
+                    setLocalStudioUnlocked(false);
+                    void signOutFirebase();
+                  }}
+                  title="تسجيل الخروج"
+                  aria-label="تسجيل الخروج"
+                  className="inline-flex h-10 sm:h-auto min-w-[40px] items-center justify-center gap-1 rounded-lg border border-rose-500/35 px-2.5 sm:py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-500/10"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">خروج</span>
+                </button>
+              </div>
             </div>
+
+            {/* Mobile Expandable Search Drawer Row */}
+            {!isLocalStudioOnly && mobileSearchOpen && (
+              <div ref={mobileSearchBoxRef} className="relative mt-2 sm:hidden">
+                <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4B5563] dark:text-[#BEBBB5]" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={searchQuery}
+                  onFocus={() => searchResults && setSearchOpen(true)}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ابحث عن أنمي، موسم، صفحة..."
+                  className="min-h-[44px] w-full rounded-xl border border-[#101318]/15 bg-[#F6F7F9] dark:border-white/15 dark:bg-[#101318] pr-10 pl-10 py-2 text-base text-[#101318] dark:text-[#F5F5F5] outline-none focus:border-[#E60066]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSearchResults(null);
+                    }}
+                    aria-label="مسح البحث"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#646B7A]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+                {renderSearchDropdown()}
+              </div>
+            )}
           </header>
 
-          {/* Persistent Cloud vs Local Storage Status Banner */}
-          {firebaseIsAdmin ? (
-            <div
-              data-testid="admin-cloud-connected-banner"
-              className="mx-4 mt-3 sm:mx-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-900 dark:text-emerald-200"
-            >
-              <span className="flex items-center gap-2 font-semibold">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span>
-                  متصل سحابيًا عبر Google ({firebaseUser?.email || 'حساب الإدارة'}) — جميع التعديلات تُحفظ في Cloud Firestore مباشرة.
-                </span>
-              </span>
-            </div>
-          ) : isLocalStudioOnly ? (
-            <div
-              data-testid="admin-local-studio-banner"
-              role="status"
-              className="mx-4 mt-3 sm:mx-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-950 dark:text-sky-100"
-            >
-              <span className="flex items-center gap-2 font-semibold leading-relaxed">
-                <KeyRound className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                <span>
-                  <strong>وضع الاستوديو المحلي (بدون اتصال بقاعدة البيانات):</strong> يمكنك تصميم وتصدير كل الصور والألغاز والتقييمات، وجلب الأخبار والترجمة وحفظ القوالب محليًا في هذا المتصفح.
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={googleAuthLoading}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#101318] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E222B] dark:bg-[#D4AF65] dark:text-[#101318] disabled:opacity-60"
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                {googleAuthLoading ? 'جارٍ الاتصال...' : 'ربط Google للنشر السحابي'}
-              </button>
-            </div>
-          ) : (
-            <div
-              data-testid="admin-local-only-banner"
-              role="status"
-              className="mx-4 mt-3 sm:mx-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/45 bg-amber-500/12 px-4 py-2.5 text-xs text-amber-950 dark:text-amber-100"
-            >
-              <span className="flex items-center gap-2 font-semibold leading-relaxed">
-                <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span>
-                  <strong>وضع محلي فقط (SQLite):</strong> أنت مسجّل برمز الإدارة المحلي دون ربط Google — التعديلات تُحفظ محليًا فقط ولن تتزامن مع Cloud Firestore قبل تسجيل الدخول بحساب Google الإداري.
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={googleAuthLoading}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#101318] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E222B] dark:bg-[#D4AF65] dark:text-[#101318] disabled:opacity-60"
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                {googleAuthLoading ? 'جارٍ الاتصال...' : 'تسجيل الدخول عبر Google للنشر السحابي'}
-              </button>
-            </div>
+          {/* Persistent Cloud vs Local Storage Status Banner (compact/collapsible on mobile so studio appears fast) */}
+          {!bannerCollapsedMobile && (
+            <>
+              {firebaseIsAdmin ? (
+                <div
+                  data-testid="admin-cloud-connected-banner"
+                  className="mx-2.5 mt-2 sm:mx-6 sm:mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs text-emerald-900 dark:text-emerald-200"
+                >
+                  <span className="flex items-center gap-2 font-semibold min-w-0">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span className="truncate sm:whitespace-normal">
+                      متصل سحابيًا عبر Google ({firebaseUser?.email || 'حساب الإدارة'}) — جميع التعديلات تُحفظ في Cloud Firestore مباشرة.
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBannerCollapsedMobile(true)}
+                    aria-label="إخفاء الشريط"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-black/10 sm:hidden"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : isLocalStudioOnly ? (
+                <div
+                  data-testid="admin-local-studio-banner"
+                  role="status"
+                  className="mx-2.5 mt-2 sm:mx-6 sm:mt-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-xs text-sky-950 dark:text-sky-100"
+                >
+                  <span className="flex items-center gap-2 font-semibold leading-relaxed min-w-0 flex-1">
+                    <KeyRound className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <span className="line-clamp-2 sm:line-clamp-none">
+                      <strong>وضع الاستوديو المحلي:</strong> تصميم وتصدير الصور وجلب الأخبار والترجمة وحفظ القوالب محليًا في المتصفح.
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleGoogleLogin}
+                      disabled={googleAuthLoading}
+                      className="inline-flex min-h-[36px] sm:min-h-0 shrink-0 items-center gap-1.5 rounded-lg bg-[#101318] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E222B] dark:bg-[#D4AF65] dark:text-[#101318] disabled:opacity-60"
+                    >
+                      <Cloud className="h-3.5 w-3.5" />
+                      {googleAuthLoading ? 'جارٍ الاتصال...' : 'ربط Google'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBannerCollapsedMobile(true)}
+                      aria-label="إخفاء الشريط"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/10 sm:hidden"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  data-testid="admin-local-only-banner"
+                  role="status"
+                  className="mx-2.5 mt-2 sm:mx-6 sm:mt-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-xs text-amber-950 dark:text-amber-100"
+                >
+                  <span className="flex items-center gap-2 font-semibold leading-relaxed min-w-0 flex-1">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span className="line-clamp-2 sm:line-clamp-none">
+                      <strong>وضع محلي فقط (SQLite):</strong> التعديلات تُحفظ محليًا فقط حتى تسجيل الدخول بحساب Google الإداري.
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleGoogleLogin}
+                      disabled={googleAuthLoading}
+                      className="inline-flex min-h-[36px] sm:min-h-0 shrink-0 items-center gap-1.5 rounded-lg bg-[#101318] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E222B] dark:bg-[#D4AF65] dark:text-[#101318] disabled:opacity-60"
+                    >
+                      <Cloud className="h-3.5 w-3.5" />
+                      {googleAuthLoading ? 'جارٍ الاتصال...' : 'ربط Google'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBannerCollapsedMobile(true)}
+                      aria-label="إخفاء الشريط"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/10 sm:hidden"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           {/* Global Floating Toast (stays visible above z-50 modals) */}
           {toast && (
-            <div className="fixed top-4 left-4 right-4 sm:right-auto sm:w-full sm:max-w-md z-[80]">
+            <div className="fixed top-3 left-3 right-3 sm:right-auto sm:top-4 sm:left-4 sm:w-full sm:max-w-md z-[80]">
               <div
                 role="status"
-                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-2xl backdrop-blur-md ${
+                className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs font-semibold shadow-2xl backdrop-blur-md ${
                   toast.type === 'success'
                     ? 'border-emerald-500/45 bg-emerald-50/95 text-emerald-900 dark:bg-emerald-950/95 dark:text-emerald-100'
                     : 'border-rose-500/50 bg-rose-50/95 text-rose-900 dark:bg-rose-950/95 dark:text-rose-100'
@@ -1200,7 +1304,7 @@ export function AdminDashboardView({
                   type="button"
                   onClick={() => setToast(null)}
                   aria-label="إغلاق التنبيه"
-                  className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1209,7 +1313,7 @@ export function AdminDashboardView({
           )}
 
           {/* Active Section Content */}
-          <div className="flex-1 p-4 sm:p-6">
+          <div className="flex-1 p-2.5 sm:p-5 lg:p-6 pb-20 lg:pb-6">
             {activeSection === 'post_studio' && (
               <AdminAnimePostStudio
                 seasons={adminSeasonOptions}
@@ -1335,6 +1439,81 @@ export function AdminDashboardView({
           </div>
         </div>
       </div>
+
+      {/* Persistent Fixed Mobile Bottom Navigation Bar (<lg only) */}
+      <nav
+        aria-label="التنقل السفلي السريع"
+        data-testid="mobile-bottom-nav"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#101318]/12 bg-white/95 backdrop-blur-md shadow-[0_-8px_28px_rgba(0,0,0,0.12)] dark:border-white/10 dark:bg-[#14171F]/95 dark:shadow-[0_-8px_28px_rgba(0,0,0,0.55)] pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        <div
+          className={`mx-auto grid max-w-xl items-stretch ${
+            isLocalStudioOnly ? 'grid-cols-4' : 'grid-cols-5'
+          }`}
+        >
+          {(
+            [
+              { id: 'post_studio' as const, label: 'البوستات', Icon: ImageIcon },
+              { id: 'puzzle_studio' as const, label: 'الألغاز', Icon: Puzzle },
+              { id: 'ratings_studio' as const, label: 'التقييمات', Icon: Star },
+              ...(isLocalStudioOnly
+                ? []
+                : [{ id: 'anime' as const, label: 'الأنميات', Icon: Film }]),
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const active = activeSection === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => navigateSection(id)}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'text-[#E60066] dark:text-[#FF4D94]'
+                    : 'text-[#4B5563] hover:text-[#101318] dark:text-[#A5A7AE] dark:hover:text-white'
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#E60066]"
+                  />
+                )}
+                <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate max-w-full">{label}</span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            aria-label="المزيد من الأقسام"
+            className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+              mobileDrawerOpen ||
+              (activeSection !== 'post_studio' &&
+                activeSection !== 'puzzle_studio' &&
+                activeSection !== 'ratings_studio' &&
+                activeSection !== 'anime')
+                ? 'text-[#E60066] dark:text-[#FF4D94]'
+                : 'text-[#4B5563] hover:text-[#101318] dark:text-[#A5A7AE] dark:hover:text-white'
+            }`}
+          >
+            <span className="relative">
+              <Menu className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {!isLocalStudioOnly && unreadNotifications > 0 && (
+                <span className="absolute -top-1 -left-2 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[#E60066] px-1 font-mono-nums text-[9px] font-bold text-white">
+                  {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                </span>
+              )}
+            </span>
+            <span className="truncate max-w-full">
+              {isLocalStudioOnly ? 'القائمة' : 'المزيد'}
+            </span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

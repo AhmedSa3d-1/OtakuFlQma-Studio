@@ -83,6 +83,14 @@ import { StudioStyleControls } from './StudioStyleControls';
 import { fetchFreeAnimeNews, type LiveAnimeNewsItem } from '../../utils/freeAnimeNews';
 import { translateAnimeMetadataWithGemini } from '../../utils/api';
 import { translateTextToArabicFree } from '../../utils/freeTranslate';
+import {
+  buildSmartForecastPointsForAnime,
+  fetchRandomAniListAnime,
+  fetchRandomAnimeQuote,
+  fetchRandomLiveAiringEpisode,
+  lookupAniListPosterByTitle,
+  pickRandomItems,
+} from '../../utils/studioSmartFill';
 import { useStudioAnimeCatalog } from './useStudioAnimeCatalog';
 import { useStudioUndoHistory } from '../../hooks/useStudioUndoHistory';
 import {
@@ -465,6 +473,8 @@ export function AdminAnimePostStudio({
   const [liveNewsLoading, setLiveNewsLoading] = useState(false);
   const [liveNewsLoaded, setLiveNewsLoaded] = useState(false);
   const [translatingAnnField, setTranslatingAnnField] = useState<'headline' | 'details' | 'both' | null>(null);
+  const [smartFillLoading, setSmartFillLoading] = useState(false);
+  const smartFillNewsCursorRef = useRef(0);
 
   // Preview state
   const [rendering, setRendering] = useState(false);
@@ -579,6 +589,441 @@ export function AdminAnimePostStudio({
       D: scored.slice(14, 17).map((i) => i.id),
     });
   }, []);
+
+  const smartFillActionMeta = useMemo((): {
+    label: string;
+    subtitle: string;
+  } => {
+    switch (templateTab) {
+      case 'anime_announcement':
+        return {
+          label: 'جلب خبر مباشر وترجمته وتعبئة البوست',
+          subtitle: 'يسحب آخر خبر أنمي متاح مع الترجمة العربية والبوستر تلقائياً.',
+        };
+      case 'anime_quote':
+        return {
+          label: 'جلب اقتباس عشوائي وترجمته مع الخلفية',
+          subtitle: 'يجلب اقتباساً حقيقياً مع اسم الشخصية وبوستر الأنمي تلقائياً.',
+        };
+      case 'episode_alert':
+        return {
+          label: 'جلب موعد حلقة حية من جدول AniList',
+          subtitle: 'يسحب أنمي يعرض حالياً مع رقم الحلقة القادمة واليوم والساعة.',
+        };
+      case 'before_after_forecast':
+        return {
+          label: bafMode === 'forecast' ? 'توليد توقعات ذكية لأنمي عشوائي' : 'جلب مقارنة قبل/بعد لأنمي عشوائي',
+          subtitle: 'يملأ نقاط التوقعات أو المقارنة البصرية مع الخلفيات المناسبة.',
+        };
+      case 'spotlight':
+        return {
+          label: 'اختيار أنمي مميز عشوائي وتنسيق البطاقة',
+          subtitle: 'ينتقي عملاً مختلفاً مع شارة ترشيح وعبارة تفاعل مناسبة.',
+        };
+      case 'hidden_gems':
+        return {
+          label: 'انتقاء 4 جواهر مخفية عشوائية جديدة',
+          subtitle: 'يختار أعمالاً بتقييم مرتفع وشعبية أقل من حقها.',
+        };
+      case 'three_point_summary':
+        return {
+          label: 'اختيار أنمي وتوليد 3 نقاط ملخص تلقائياً',
+          subtitle: 'يحلل تقييم ونوع العمل لبناء 3 نقاط وخلاصة جاهزة.',
+        };
+      case 'ranked_list':
+      case 'grid_picks':
+        return {
+          label: 'ملء قائمة مختارات عشوائية متناسقة',
+          subtitle: 'يرتب مجموعة مختارة من الأنميات بعنوان مخصص تلقائياً.',
+        };
+      case 'versus':
+        return {
+          label: 'توليد مواجهة متقاربة عشوائية',
+          subtitle: 'يختار عملين متقاربين في النوع أو التقييم لإشعال التصويت.',
+        };
+      case 'tier_list':
+        return {
+          label: 'توزيع عشوائي متوازن على فئات التير ليست',
+          subtitle: 'يوزع أعمال الموسم على S / A / B / C / D بلمسة واحدة.',
+        };
+      case 'carousel_top':
+        return {
+          label: `تعبئة كاروسيل (${carouselCount}) بمختارات جديدة`,
+          subtitle: 'ينشئ ترتيباً جديداً لشرائح الكاروسيل مع عنوان مناسب.',
+        };
+      case 'day_schedule':
+        return {
+          label: 'التبديل ليوم بث مليء بالعروض',
+          subtitle: 'ينتقل ليوم نشط في الجدول مع تخطيط واضح.',
+        };
+      case 'weekly_overview':
+        return {
+          label: 'تحديث تنسيق وعنوان الجدول الأسبوعي',
+          subtitle: 'يضبط الكثافة والعنوان الترويجي للجدول الكامل.',
+        };
+      default:
+        return {
+          label: 'ملء عشوائي ذكي للقالب',
+          subtitle: 'يملأ القالب بمحتوى متكامل من المصادر والكتالوج.',
+        };
+    }
+  }, [templateTab, bafMode, carouselCount]);
+
+  const handleSmartFillTemplate = useCallback(async () => {
+    setSmartFillLoading(true);
+    try {
+      if (templateTab === 'anime_announcement') {
+        let pool = liveNewsItems;
+        let sourceLabel = 'أخبار الأنمي المباشرة';
+        if (pool.length === 0) {
+          const fetched = await fetchFreeAnimeNews(12);
+          pool = fetched.items;
+          sourceLabel = fetched.sourceLabel;
+          setLiveNewsItems(pool);
+          setLiveNewsLoaded(true);
+        }
+        if (pool.length > 0) {
+          const picked = pool[smartFillNewsCursorRef.current % pool.length];
+          smartFillNewsCursorRef.current += 1;
+
+          const lower = `${picked.title} ${picked.summary}`.toLowerCase();
+          const detectedMode: AnnouncementUrgencyMode =
+            lower.includes('new') || lower.includes('announce') || lower.includes('film') || lower.includes('season')
+              ? 'new'
+              : 'breaking';
+          setAnnUrgencyMode(detectedMode);
+          setAnnBadge(detectedMode === 'new' ? 'إعلان أنمي جديد' : 'خبر عاجل');
+          setAnnSource(`المصدر: ${picked.source || sourceLabel}`);
+          setAnnDateLabel(
+            picked.publishedAt
+              ? new Date(picked.publishedAt).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })
+              : 'تحديث اليوم'
+          );
+
+          const [trHeadline, trDetails] = await Promise.all([
+            translateStringToArabic(picked.title, 'title').catch(() => picked.title),
+            picked.summary
+              ? translateStringToArabic(picked.summary, 'synopsis').catch(() => picked.summary)
+              : Promise.resolve(''),
+          ]);
+
+          setAnnHeadline(trHeadline || picked.title);
+          if (trDetails) setAnnDetails(trDetails);
+          setAnnAnimeTitle('');
+          setAnnEnglishTitle('');
+
+          if (picked.imageUrl) {
+            setAnnPosterUrl(picked.imageUrl);
+          } else {
+            const media = await lookupAniListPosterByTitle(picked.title.slice(0, 50), items);
+            if (media.imageUrl) setAnnPosterUrl(media.imageUrl);
+          }
+          onToast('success', `تم جلب وترجمة خبر جديد من ${picked.source || sourceLabel}.`);
+          return;
+        }
+
+        // Fallback to AniList trending/upcoming anime announcement
+        const randomList = await fetchRandomAniListAnime({ filter: 'airing', count: 5 });
+        const pickedAnime = randomList[0];
+        if (pickedAnime) {
+          setAnnUrgencyMode('new');
+          setAnnBadge('تسليط الضوء · خبر أنمي');
+          setAnnAnimeTitle(pickedAnime.titlePrimary);
+          setAnnEnglishTitle(pickedAnime.titleEnglish);
+          setAnnStudio(pickedAnime.studio);
+          setAnnFormat(pickedAnime.format || 'TV أنمي');
+          setAnnPosterUrl(pickedAnime.coverImage || pickedAnime.bannerImage);
+          setAnnHeadline(`متابعة خاصة لأنمي ${pickedAnime.titlePrimary}!`);
+          setAnnDetails(
+            pickedAnime.description
+              ? await translateStringToArabic(pickedAnime.description.slice(0, 320), 'synopsis').catch(() => pickedAnime.description.slice(0, 260))
+              : 'عمل منتظر يحظى بتفاعل واسع بين متابعي الأنمي هذا الموسم.'
+          );
+          setAnnSource('المصدر: قاعدة بيانات AniList');
+          onToast('success', `تمت تعبئة خبر من AniList لـ "${pickedAnime.titlePrimary}".`);
+        } else {
+          onToast('error', 'لم تتوفر أخبار مباشرة حالياً.');
+        }
+        return;
+      }
+
+      if (templateTab === 'anime_quote') {
+        const q = await fetchRandomAnimeQuote({
+          preferArabic: true,
+          excludeText: quoteText,
+          catalog: items,
+        });
+        setQuoteText(q.quoteAr);
+        setQuoteCharName(q.characterName);
+        setQuoteAnimeTitle(q.animeTitle);
+        setQuoteEpisodeLabel(q.episodeLabel);
+        if (q.imageUrl) setQuoteImageUrl(q.imageUrl);
+        onToast('success', `تم جلب اقتباس من ${q.sourceLabel} (${q.characterName}).`);
+        return;
+      }
+
+      if (templateTab === 'episode_alert') {
+        const alertData = await fetchRandomLiveAiringEpisode(items, epAlertAnimeTitle);
+        setEpAlertAnimeTitle(alertData.animeTitle);
+        setEpAlertEnglishTitle(alertData.englishTitle);
+        setEpAlertNumber(alertData.episodeNumberText);
+        setEpAlertPrimaryDate(alertData.primaryDateText);
+        setEpAlertPrevDate(alertData.prevDateText);
+        setEpAlertAirTime(alertData.airTimeText);
+        if (alertData.imageUrl) setEpAlertImageUrl(alertData.imageUrl);
+        setEpAlertSource(alertData.sourceName);
+        if (epAlertMode === 'delay') {
+          setEpAlertHeadline(`تأجيل عرض ${alertData.episodeNumberText}`);
+          setEpAlertNote(
+            `أعلن الاستوديو${alertData.studioName ? ` (${alertData.studioName})` : ''} عن ترحيل موعد البث للأسبوع التالي لضمان أفضل جودة إنتاج.`
+          );
+          setEpAlertCta('هل تستحق الجودة الإضافية الانتظار؟ شاركنا رأيك!');
+        } else {
+          setEpAlertHeadline(`موعد عرض ${alertData.episodeNumberText} رسمياً!`);
+          setEpAlertNote(
+            `ترقبوا البث المباشر لـ ${alertData.animeTitle} في الموعد المحدد${alertData.studioName ? ` من إنتاج ${alertData.studioName}` : ''}.`
+          );
+          setEpAlertCta('متحمس للحلقة الجديدة؟ تقييمك للحلقات السابقة؟');
+        }
+        onToast(
+          'success',
+          alertData.fromLiveApi
+            ? `تم جلب موعد البث الحي لـ "${alertData.animeTitle}" من AniList.`
+            : `تمت تعبئة تنبيه الحلقة لـ "${alertData.animeTitle}".`
+        );
+        return;
+      }
+
+      if (templateTab === 'before_after_forecast') {
+        const remotePool = await fetchRandomAniListAnime({
+          filter: bafMode === 'forecast' ? 'airing' : 'popular',
+          count: 8,
+        });
+        const chosenRemote =
+          remotePool.find((r) => r.titlePrimary !== bafAnimeTitle && (r.bannerImage || r.coverImage)) ??
+          remotePool[0];
+        if (chosenRemote) {
+          const local = items.find((c) => c.id === chosenRemote.id);
+          const titleDisplay = local ? getDisplayTitle(local).primary : chosenRemote.titlePrimary;
+          setBafAnimeTitle(titleDisplay);
+          if (bafMode === 'forecast') {
+            setBafBadge('توقعات الحلقة القادمة');
+            setBafHeadline(`ماذا ينتظرنا في ${titleDisplay}؟`);
+            setBafPoints(
+              buildSmartForecastPointsForAnime(
+                chosenRemote.genres,
+                chosenRemote.nextAiringEpisode?.episode ?? null
+              )
+            );
+            setBafAfterImg(chosenRemote.bannerImage || chosenRemote.coverImage);
+            setBafBeforeImg(chosenRemote.coverImage);
+            setBafCta('ما أقوى توقع لك للحلقة القادمة؟');
+          } else {
+            setBafBadge('تحول أسطوري · قبل وبعد');
+            setBafHeadline(`رحلة التطور في ${titleDisplay}`);
+            setBafBeforeLabel('البداية');
+            setBafAfterLabel('الحالي');
+            setBafBeforeText(chosenRemote.relatedTitle ? `${chosenRemote.relatedTitle}` : 'الانطلاقة الأولى للقصة');
+            setBafAfterText(
+              chosenRemote.year ? `الموسم الحالي (${chosenRemote.year})` : 'أعلى ذروة إنتاجية للعمل'
+            );
+            setBafBeforeImg(chosenRemote.relatedCover || chosenRemote.coverImage);
+            setBafAfterImg(chosenRemote.bannerImage || chosenRemote.coverImage);
+            setBafCta('أي مرحلة فضلتها أكثر؟ قبل أم بعد؟');
+          }
+          onToast('success', `تمت تعبئة القالب لأنمي "${titleDisplay}".`);
+          return;
+        }
+        const fallbackLocal = pickRandomItems(items, 1, (x) => getDisplayTitle(x).primary === bafAnimeTitle)[0];
+        if (fallbackLocal) {
+          const t = getDisplayTitle(fallbackLocal).primary;
+          setBafAnimeTitle(t);
+          setBafPoints(buildSmartForecastPointsForAnime(fallbackLocal.genres, null));
+          setBafBeforeImg(fallbackLocal.coverImage || '');
+          setBafAfterImg(fallbackLocal.bannerImage || fallbackLocal.coverImage || '');
+          onToast('success', `تمت تعبئة القالب لـ "${t}".`);
+        }
+        return;
+      }
+
+      if (templateTab === 'spotlight') {
+        const pool = items.slice(0, Math.min(items.length, 45));
+        const picked = pickRandomItems(pool, 1, (x) => x.id === spotlightId)[0] ?? items[0];
+        if (picked) {
+          setSpotlightId(picked.id);
+          setHeadlineOverride('');
+          setSynopsisOverride('');
+          const randomKicker = KICKER_PRESETS[Math.floor(Math.random() * KICKER_PRESETS.length)];
+          setKickerBadge(randomKicker);
+          const sc = picked.crossSource?.unifiedScore ?? picked.score ?? 0;
+          setCtaText(
+            sc >= 8
+              ? 'هل يستحق هذا التقييم العالي؟ شاركنا رأيك!'
+              : 'هل تابعت هذا الأنمي أو تنوي إضافته لقائمتك؟'
+          );
+          onToast('success', `تم اختيار "${getDisplayTitle(picked).primary}" عشوائياً.`);
+        }
+        return;
+      }
+
+      if (templateTab === 'hidden_gems') {
+        const pool = pickHiddenGemsFromCatalog(items, 12);
+        const picked = pickRandomItems(pool, 4, (x) => gemsIds.includes(x.id));
+        if (picked.length > 0) {
+          setGemsIds(picked.map((x) => x.id));
+          const titles = ['جواهر مخفية مظلومة إعلامياً', '4 أعمال ممتازة لم يأخذها الضجيج حقها', 'ترشيحات ذهبية خارج الأضواء'];
+          setGemsTitle(titles[Math.floor(Math.random() * titles.length)]);
+          onToast('success', 'تم انتقاء 4 جواهر مخفية جديدة عشوائياً.');
+        }
+        return;
+      }
+
+      if (templateTab === 'three_point_summary') {
+        const pool = items.slice(0, Math.min(items.length, 45));
+        const picked = pickRandomItems(pool, 1, (x) => x.id === tpsAnimeId)[0] ?? items[0];
+        if (picked) {
+          setTpsAnimeId(picked.id);
+          setTpsHeadline('');
+          setTpsPoints(buildAutoThreePointsForAnime(picked));
+          const sc = picked.crossSource?.unifiedScore ?? picked.score ?? 0;
+          setTpsVerdict(
+            sc >= 8.2
+              ? 'الخلاصة: عمل استثنائي لا يُفوّت ⭐'
+              : sc >= 7.3
+                ? 'الخلاصة: تجربة ممتعة وتستحق المشاهدة 👍'
+                : 'الخلاصة: مناسب لمحبي هذا التصنيف 🎯'
+          );
+          onToast('success', `تم توليد ملخص 3 نقاط لـ "${getDisplayTitle(picked).primary}".`);
+        }
+        return;
+      }
+
+      if (templateTab === 'ranked_list' || templateTab === 'grid_picks') {
+        const presets: Array<{ title: string; subtitle: string; filter: (a: AnimeItem) => boolean }> = [
+          {
+            title: 'مختارات عالية التقييم في الموسم',
+            subtitle: 'الأكثر تميزاً حسب تقييمات الجمهور',
+            filter: (a) => (a.crossSource?.unifiedScore ?? a.score ?? 0) >= 7.4,
+          },
+          {
+            title: 'أقوى أنميات الأكشن والخيال',
+            subtitle: 'جرعة حماس ومعارك بصرية لا تتوقف',
+            filter: (a) => a.genres.some((g) => /action|fantasy|adventure/i.test(g)),
+          },
+          {
+            title: 'مختارات سريعة للمشاهدة الآن',
+            subtitle: 'تشكيلة متنوعة تستحق أن تبدأ بها',
+            filter: () => true,
+          },
+        ];
+        const chosenPreset = presets[Math.floor(Math.random() * presets.length)];
+        const matching = items.filter(chosenPreset.filter);
+        const picked = pickRandomItems(matching.length >= 5 ? matching : items, templateTab === 'grid_picks' ? 8 : 6);
+        setSelectedListIds(picked.map((x) => x.id));
+        setListTitle(chosenPreset.title);
+        setListSubtitle(chosenPreset.subtitle);
+        onToast('success', `تمت تعبئة القائمة بـ ${picked.length} أنميات عشوائية.`);
+        return;
+      }
+
+      if (templateTab === 'versus') {
+        if (items.length >= 2) {
+          const pool = items.slice(0, Math.min(items.length, 36));
+          const first = pickRandomItems(pool, 1, (x) => x.id === versusIdA)[0] ?? pool[0];
+          const sameGenre = pool.filter(
+            (x) => x.id !== first.id && x.genres.some((g) => first.genres.includes(g))
+          );
+          const second =
+            pickRandomItems(sameGenre.length > 0 ? sameGenre : pool, 1, (x) => x.id === first.id)[0] ??
+            pool[1];
+          setVersusIdA(first.id);
+          setVersusIdB(second.id);
+          const prompts = [
+            'أيهما تتفوق قصته وإنتاجه برأيك؟',
+            'لو اخترت عملاً واحداً فقط للمتابعة الآن؟',
+            'مواجهة صعبة — صوتك يذهب لمن؟',
+          ];
+          setVersusPrompt(prompts[Math.floor(Math.random() * prompts.length)]);
+          onToast(
+            'success',
+            `مواجهة جديدة: ${getDisplayTitle(first).primary} ضد ${getDisplayTitle(second).primary}.`
+          );
+        }
+        return;
+      }
+
+      if (templateTab === 'tier_list') {
+        const shuffledTop = pickRandomItems(items.slice(0, Math.min(items.length, 40)), 18).sort((a, b) => {
+          const sa = a.crossSource?.unifiedScore ?? a.score ?? 0;
+          const sb = b.crossSource?.unifiedScore ?? b.score ?? 0;
+          return sb - sa;
+        });
+        setTierIdsByRank({
+          S: shuffledTop.slice(0, 3).map((i) => i.id),
+          A: shuffledTop.slice(3, 7).map((i) => i.id),
+          B: shuffledTop.slice(7, 11).map((i) => i.id),
+          C: shuffledTop.slice(11, 14).map((i) => i.id),
+          D: shuffledTop.slice(14, 17).map((i) => i.id),
+        });
+        onToast('success', 'تم توليد توزيع Tier List عشوائي متوازن.');
+        return;
+      }
+
+      if (templateTab === 'carousel_top') {
+        const pool = items.slice(0, Math.min(items.length, 30));
+        const picked = pickRandomItems(pool, carouselCount);
+        setCarouselIds(picked.map((x) => x.id));
+        setCarouselSlideIdx(0);
+        setCarouselTitle(`أبرز ${carouselCount} أنميات مقترحة للمشاهدة`);
+        onToast('success', `تم تجهيز كاروسيل من ${picked.length} أنميات جديدة.`);
+        return;
+      }
+
+      if (templateTab === 'day_schedule') {
+        const dayCounts = (['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday'] as WeekdayKey[]).filter(
+          (k) => items.some((it) => (it.weekday || 'tba') === k)
+        );
+        const candidates = dayCounts.filter((d) => d !== selectedDay);
+        const nextDay =
+          candidates.length > 0
+            ? candidates[Math.floor(Math.random() * candidates.length)]
+            : dayCounts[0] ?? 'saturday';
+        setSelectedDay(nextDay);
+        setDayLayoutMode((prev) => (prev === 'list' ? 'grid' : 'list'));
+        onToast('success', `تم الانتقال إلى جدول يوم ${WEEKDAY_LABELS_AR[nextDay]}.`);
+        return;
+      }
+
+      if (templateTab === 'weekly_overview') {
+        const titles = ['جدول البث الأسبوعي الكامل', 'خريطة حلقات الأسبوع', 'مواعيد عرض أنميات الموسم'];
+        setWeeklyTitle(titles[(titles.indexOf(weeklyTitle) + 1) % titles.length]);
+        setWeeklyMaxPerDay((prev) => (prev === 4 ? 5 : 4));
+        onToast('success', 'تم تحديث تنسيق الجدول الأسبوعي.');
+      }
+    } catch (err) {
+      onToast('error', (err as Error).message || 'تعذر الملء العشوائي للقالب.');
+    } finally {
+      setSmartFillLoading(false);
+    }
+  }, [
+    templateTab,
+    liveNewsItems,
+    translateStringToArabic,
+    items,
+    onToast,
+    quoteText,
+    epAlertAnimeTitle,
+    epAlertMode,
+    bafMode,
+    bafAnimeTitle,
+    spotlightId,
+    gemsIds,
+    tpsAnimeId,
+    versusIdA,
+    carouselCount,
+    selectedDay,
+    weeklyTitle,
+  ]);
 
   // Initialize selection defaults when catalog changes
   useEffect(() => {
@@ -1866,26 +2311,26 @@ export function AdminAnimePostStudio({
   const activeListIds = templateTab === 'carousel_top' ? carouselIds : selectedListIds;
 
   return (
-    <div className="min-w-0 space-y-6 pb-24 md:pb-0">
+    <div className="min-w-0 space-y-4 sm:space-y-6 pb-4 md:pb-0">
       {/* Studio Header & Template Switcher */}
-      <div className="flex flex-col gap-4 border-b border-[#101318]/10 pb-5 dark:border-white/10">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-xl font-extrabold text-[#101318] dark:text-white">
+      <div className="flex flex-col gap-3 sm:gap-4 border-b border-[#101318]/10 pb-3.5 sm:pb-5 dark:border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#101318] dark:text-white">
               صانع بوستات الأنمي الاحترافية
             </h1>
-            <p className="mt-1 text-xs text-[#4B5563] dark:text-[#BEBBB5]">
+            <p className="mt-1 hidden text-xs text-[#4B5563] sm:block dark:text-[#BEBBB5]">
               ثيمات متعددة، خطوط عربية مخصصة، تير ليست، كاروسيل توب 5/10 مع تصدير ZIP وحفظ القوالب والطابور.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
             {/* Single-Season vs All-Seasons Toggle */}
             <div className="inline-flex items-center rounded-lg border border-[#101318]/15 bg-[#EBEEF3] p-0.5 dark:border-white/15 dark:bg-[#181B22]">
               <button
                 type="button"
                 onClick={() => setSeasonMode('single')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                   seasonMode === 'single'
                     ? 'bg-white text-[#101318] shadow-sm dark:bg-[#E60066] dark:text-white'
                     : 'text-[#4B5563] dark:text-[#BEBBB5]'
@@ -1896,7 +2341,7 @@ export function AdminAnimePostStudio({
               <button
                 type="button"
                 onClick={() => setSeasonMode('all')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                className={`min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                   seasonMode === 'all'
                     ? 'bg-white text-[#101318] shadow-sm dark:bg-[#E60066] dark:text-white'
                     : 'text-[#4B5563] dark:text-[#BEBBB5]'
@@ -1912,7 +2357,7 @@ export function AdminAnimePostStudio({
                 value={seasonKey}
                 onChange={(e) => setSeasonKey(e.target.value)}
                 aria-label="اختيار الموسم"
-                className="rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-bold text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
+                className="min-h-[40px] sm:min-h-0 flex-1 sm:flex-initial rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-bold text-[#101318] outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#181B22] dark:text-white"
               >
                 {seasons.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -1922,14 +2367,14 @@ export function AdminAnimePostStudio({
               </select>
             )}
 
-            <span className="font-mono-nums rounded-lg border border-[#101318]/12 bg-white px-2.5 py-2 text-[11px] font-bold text-[#4B5563] dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]">
+            <span className="font-mono-nums inline-flex min-h-[38px] sm:min-h-0 items-center rounded-lg border border-[#101318]/12 bg-white px-2.5 py-1.5 sm:py-2 text-[11px] font-bold text-[#4B5563] dark:border-white/12 dark:bg-[#181B22] dark:text-[#BEBBB5]">
               {items.length} أنمي
             </span>
           </div>
         </div>
 
         {/* Template Mode Tabs */}
-        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-xl bg-[#EBEEF3] p-1.5 md:flex-wrap dark:bg-[#181B22]">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-xl bg-[#EBEEF3] p-1.5 md:flex-wrap dark:bg-[#181B22]">
           {TEMPLATE_TABS.map(({ id, label, Icon }) => {
             const active = templateTab === id;
             return (
@@ -1937,7 +2382,7 @@ export function AdminAnimePostStudio({
                 key={id}
                 type="button"
                 onClick={() => setTemplateTab(id)}
-                className={`inline-flex min-h-[42px] md:min-h-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex min-h-[44px] md:min-h-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[#E60066] text-white shadow-sm'
                     : 'text-[#434956] hover:bg-white/70 hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/[0.06] dark:hover:text-white'
@@ -1978,6 +2423,33 @@ export function AdminAnimePostStudio({
             onRedo={styleHistory.redo}
             contentSlot={
               <div className="space-y-4">
+                {/* Per-Template Contextual Smart Random Fill / Live Source Fetch */}
+                <div className="rounded-xl border border-[#D4AF37]/45 bg-gradient-to-l from-[#D4AF37]/12 via-[#E60066]/8 to-transparent p-3 dark:from-[#D4AF37]/15 dark:via-[#E60066]/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-extrabold text-[#101318] dark:text-white flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
+                        <span>ملء عشوائي / جلب ذكي للقالب</span>
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-[#4B5563] dark:text-[#BEBBB5]">
+                        {smartFillActionMeta.subtitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleSmartFillTemplate()}
+                      disabled={smartFillLoading}
+                      className="inline-flex min-h-[42px] sm:min-h-[38px] w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#101318] px-3 py-2 text-[11px] font-extrabold text-[#F2D27A] shadow-sm transition hover:bg-[#1E2430] disabled:opacity-60 dark:bg-[#D4AF37] dark:text-[#101318] dark:hover:bg-[#E7C658]"
+                    >
+                      {smartFillLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      <span>{smartFillLoading ? 'جارٍ الجلب والتعبئة...' : smartFillActionMeta.label}</span>
+                    </button>
+                  </div>
+                </div>
           {/* Template-Specific Controls */}
           {templateTab === 'spotlight' && (
             <div className="space-y-4">
@@ -2061,7 +2533,7 @@ export function AdminAnimePostStudio({
                             key={opt.id}
                             type="button"
                             onClick={() => setComparisonPreset(opt.id)}
-                            className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                            className={`min-h-[40px] sm:min-h-0 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
                               comparisonPreset === opt.id
                                 ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#9A721E] dark:text-[#F2D27A]'
                                 : 'border-[#101318]/12 bg-white text-[#434956] dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]'
@@ -2181,7 +2653,7 @@ export function AdminAnimePostStudio({
                       key={preset}
                       type="button"
                       onClick={() => setKickerBadge(preset)}
-                      className="rounded-md border border-[#101318]/12 bg-[#F6F7F9] px-2 py-1 text-[11px] font-semibold text-[#434956] hover:border-[#E60066] dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]"
+                      className="min-h-[38px] sm:min-h-0 rounded-md border border-[#101318]/12 bg-[#F6F7F9] px-2.5 sm:px-2 py-1.5 sm:py-1 text-[11px] font-semibold text-[#434956] hover:border-[#E60066] dark:border-white/12 dark:bg-[#101318] dark:text-[#BEBBB5]"
                     >
                       {preset}
                     </button>
@@ -2228,15 +2700,15 @@ export function AdminAnimePostStudio({
               </div>
 
               <div className="flex flex-wrap gap-4 pt-1 text-xs font-semibold text-[#101318] dark:text-white">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={showScore} onChange={(e) => setShowScore(e.target.checked)} />
                   <span>عرض التقييم</span>
                 </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={showAirDate} onChange={(e) => setShowAirDate(e.target.checked)} />
                   <span>موعد العرض</span>
                 </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={showSynopsis} onChange={(e) => setShowSynopsis(e.target.checked)} />
                   <span>نبذة القصة</span>
                 </label>
@@ -2254,7 +2726,7 @@ export function AdminAnimePostStudio({
                 <button
                   type="button"
                   onClick={() => setGemsIds(pickHiddenGemsFromCatalog(items, 4).map((i) => i.id))}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
+                  className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-lg border border-[#D4AF37]/45 px-2.5 py-1.5 sm:py-1 text-[11px] font-bold text-[#9A721E] hover:bg-[#D4AF37]/10 dark:text-[#F2D27A]"
                 >
                   <Sparkles className="h-3 w-3" />
                   <span>اختيار ذكي تلقائي</span>
@@ -2322,11 +2794,11 @@ export function AdminAnimePostStudio({
               </div>
 
               <div className="flex flex-wrap gap-4 text-xs font-semibold">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={showScore} onChange={(e) => setShowScore(e.target.checked)} />
                   <span>عرض التقييم</span>
                 </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={gemsShowGenreYear} onChange={(e) => setGemsShowGenreYear(e.target.checked)} />
                   <span>التصنيف والسنة</span>
                 </label>
@@ -2418,11 +2890,11 @@ export function AdminAnimePostStudio({
               />
 
               <div className="flex flex-wrap gap-4 text-xs font-semibold">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={showScore} onChange={(e) => setShowScore(e.target.checked)} />
                   <span>عرض التقييم</span>
                 </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={tpsShowMeta} onChange={(e) => setTpsShowMeta(e.target.checked)} />
                   <span>بيانات الأنمي (النوع/الحلقات)</span>
                 </label>
@@ -2514,7 +2986,7 @@ export function AdminAnimePostStudio({
                     if (templateTab === 'carousel_top') setCarouselIds(picked);
                     else setSelectedListIds(picked);
                   }}
-                  className="rounded-lg border border-[#101318]/15 px-2.5 py-1.5 text-[11px] font-bold hover:border-[#E60066] dark:border-white/15"
+                  className="min-h-[38px] sm:min-h-0 rounded-lg border border-[#101318]/15 px-3 sm:px-2.5 py-1.5 text-[11px] font-bold hover:border-[#E60066] dark:border-white/15"
                 >
                   الأشهر ({templateTab === 'carousel_top' ? carouselCount : 6})
                 </button>
@@ -2529,24 +3001,24 @@ export function AdminAnimePostStudio({
                     if (templateTab === 'carousel_top') setCarouselIds(picked);
                     else setSelectedListIds(picked);
                   }}
-                  className="rounded-lg border border-[#101318]/15 px-2.5 py-1.5 text-[11px] font-bold hover:border-[#E60066] dark:border-white/15"
+                  className="min-h-[38px] sm:min-h-0 rounded-lg border border-[#101318]/15 px-3 sm:px-2.5 py-1.5 text-[11px] font-bold hover:border-[#E60066] dark:border-white/15"
                 >
                   الأعلى تقييمًا ({templateTab === 'carousel_top' ? carouselCount : 8})
                 </button>
                 {templateTab !== 'carousel_top' ? (
-                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold mr-auto">
+                  <label className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 text-xs font-semibold mr-auto">
                     <input type="checkbox" checked={showNumbers} onChange={(e) => setShowNumbers(e.target.checked)} />
                     <span>ترقيم العناصر</span>
                   </label>
                 ) : (
-                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold mr-auto">
+                  <label className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 text-xs font-semibold mr-auto">
                     <input type="checkbox" checked={showSynopsis} onChange={(e) => setShowSynopsis(e.target.checked)} />
                     <span>نبذة في الشرائح</span>
                   </label>
                 )}
               </div>
 
-              <div className="space-y-1.5 max-h-48 overflow-y-auto rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-2.5 dark:border-white/10 dark:bg-[#101318]">
+              <div className="space-y-1.5 max-h-52 overflow-y-auto rounded-xl border border-[#101318]/10 bg-[#F6F7F9] p-2.5 dark:border-white/10 dark:bg-[#101318]">
                 <p className="text-[11px] font-bold text-[#646B7A] dark:text-[#9297A2]">
                   {templateTab === 'carousel_top'
                     ? `ترتيب المراكز #1 إلى #${carouselCount} (${activeListSelection.length}/${carouselCount})`
@@ -2561,15 +3033,15 @@ export function AdminAnimePostStudio({
                       {templateTab === 'carousel_top' ? `#${idx + 1}` : `${idx + 1}.`}
                     </span>
                     <span className="flex-1 truncate font-semibold">{formatItemOptionLabel(a)}</span>
-                    <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => moveListAnime(idx, 'up')} className="p-1 opacity-70 hover:opacity-100">
-                        <ArrowUp className="h-3.5 w-3.5" />
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button type="button" onClick={() => moveListAnime(idx, 'up')} aria-label="تحريك لأعلى" className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md p-1 opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5">
+                        <ArrowUp className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </button>
-                      <button type="button" onClick={() => moveListAnime(idx, 'down')} className="p-1 opacity-70 hover:opacity-100">
-                        <ArrowDown className="h-3.5 w-3.5" />
+                      <button type="button" onClick={() => moveListAnime(idx, 'down')} aria-label="تحريك لأسفل" className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md p-1 opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5">
+                        <ArrowDown className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </button>
-                      <button type="button" onClick={() => toggleListAnime(a.id)} className="p-1 text-rose-500">
-                        <Trash2 className="h-3.5 w-3.5" />
+                      <button type="button" onClick={() => toggleListAnime(a.id)} aria-label="إزالة" className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md p-1 text-rose-500 hover:bg-rose-500/10">
+                        <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </button>
                     </div>
                   </div>
@@ -2584,7 +3056,7 @@ export function AdminAnimePostStudio({
                   placeholder="ابحث لإضافة أنمي..."
                   className="mb-2 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318]"
                 />
-                <div className="max-h-36 overflow-y-auto space-y-1">
+                <div className="max-h-40 overflow-y-auto space-y-1">
                   {filteredSearchItems.slice(0, 12).map((item) => {
                     const picked = activeListIds.includes(item.id);
                     return (
@@ -2592,14 +3064,14 @@ export function AdminAnimePostStudio({
                         key={item.id}
                         type="button"
                         onClick={() => toggleListAnime(item.id)}
-                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-right text-xs transition-colors ${
+                        className={`flex min-h-[42px] sm:min-h-0 w-full items-center justify-between rounded-lg px-2.5 py-2 sm:py-1.5 text-right text-xs transition-colors ${
                           picked
                             ? 'bg-[#E60066]/10 font-bold text-[#C80058] dark:text-[#FF8AB5]'
                             : 'hover:bg-[#F6F7F9] dark:hover:bg-white/[0.04]'
                         }`}
                       >
                         <span className="truncate">{formatItemOptionLabel(item)}</span>
-                        {picked ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Plus className="h-3.5 w-3.5 shrink-0 opacity-60" />}
+                        {picked ? <Check className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" /> : <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0 opacity-60" />}
                       </button>
                     );
                   })}
@@ -2640,11 +3112,11 @@ export function AdminAnimePostStudio({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-semibold">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={tierShowTitles} onChange={(e) => setTierShowTitles(e.target.checked)} />
                   <span>عرض أسماء الأنمي</span>
                 </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <label className="inline-flex min-h-[42px] md:min-h-0 items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={tierIncludeD} onChange={(e) => setTierIncludeD(e.target.checked)} />
                   <span>إضافة صف D</span>
                 </label>
@@ -2683,11 +3155,11 @@ export function AdminAnimePostStudio({
                       </div>
 
                       {assigned.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                           {assigned.map((anime) => (
                             <span
                               key={anime.id}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#101318]/12 bg-white px-2 py-0.5 text-[11px] font-semibold dark:border-white/12 dark:bg-[#181B22]"
+                              className="inline-flex items-center gap-1 rounded-md border border-[#101318]/12 bg-white pr-2 pl-1 py-1 sm:px-2 sm:py-0.5 text-[11px] font-semibold dark:border-white/12 dark:bg-[#181B22]"
                             >
                               <span className="max-w-[130px] truncate">{getDisplayTitle(anime).primary}</span>
                               <button
@@ -2696,7 +3168,8 @@ export function AdminAnimePostStudio({
                                   e.stopPropagation();
                                   toggleAnimeInTier(anime.id, row.rank);
                                 }}
-                                className="text-rose-500 hover:text-rose-600"
+                                aria-label={`إزالة ${getDisplayTitle(anime).primary}`}
+                                className="inline-flex h-6 w-6 sm:h-auto sm:w-auto items-center justify-center rounded text-rose-500 hover:text-rose-600"
                               >
                                 ×
                               </button>
@@ -2717,7 +3190,7 @@ export function AdminAnimePostStudio({
                   placeholder={`ابحث لإضافة أو نقل إلى صف ${activeTierTarget}...`}
                   className="mb-2 w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs outline-none focus:border-[#E60066] dark:border-white/15 dark:bg-[#101318]"
                 />
-                <div className="max-h-36 overflow-y-auto space-y-1">
+                <div className="max-h-40 overflow-y-auto space-y-1">
                   {filteredSearchItems.slice(0, 12).map((item) => {
                     const currentRank = (['S', 'A', 'B', 'C', 'D'] as TierRankKey[]).find((r) =>
                       tierIdsByRank[r].includes(item.id)
@@ -2727,7 +3200,7 @@ export function AdminAnimePostStudio({
                         key={item.id}
                         type="button"
                         onClick={() => toggleAnimeInTier(item.id, activeTierTarget)}
-                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-right text-xs hover:bg-[#F6F7F9] dark:hover:bg-white/[0.04]"
+                        className="flex min-h-[42px] sm:min-h-0 w-full items-center justify-between rounded-lg px-2.5 py-2 sm:py-1.5 text-right text-xs hover:bg-[#F6F7F9] dark:hover:bg-white/[0.04]"
                       >
                         <span className="truncate">{formatItemOptionLabel(item)}</span>
                         <span className="font-mono-nums text-[10px] font-bold text-[#E60066] shrink-0">
@@ -2859,13 +3332,13 @@ export function AdminAnimePostStudio({
             <div className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-bold">اختر اليوم</label>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {WEEKDAYS_LIST.map((d) => (
                     <button
                       key={d.key}
                       type="button"
                       onClick={() => setSelectedDay(d.key)}
-                      className={`rounded-lg border px-2 py-2 text-xs font-bold transition-colors ${
+                      className={`min-h-[44px] sm:min-h-0 rounded-lg border px-2 py-2 text-xs font-bold transition-colors ${
                         selectedDay === d.key
                           ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
                           : 'border-[#101318]/12 text-[#4B5563] dark:border-white/12 dark:text-[#BEBBB5]'
@@ -2884,7 +3357,7 @@ export function AdminAnimePostStudio({
                 <button
                   type="button"
                   onClick={() => setDayLayoutMode('list')}
-                  className={`flex-1 rounded-lg border py-2 text-xs font-bold ${
+                  className={`min-h-[44px] sm:min-h-0 flex-1 rounded-lg border py-2 text-xs font-bold ${
                     dayLayoutMode === 'list'
                       ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
                       : 'border-[#101318]/12 dark:border-white/12'
@@ -2895,7 +3368,7 @@ export function AdminAnimePostStudio({
                 <button
                   type="button"
                   onClick={() => setDayLayoutMode('grid')}
-                  className={`flex-1 rounded-lg border py-2 text-xs font-bold ${
+                  className={`min-h-[44px] sm:min-h-0 flex-1 rounded-lg border py-2 text-xs font-bold ${
                     dayLayoutMode === 'grid'
                       ? 'border-[#E60066] bg-[#E60066]/12 text-[#C80058] dark:text-[#FF8AB5]'
                       : 'border-[#101318]/12 dark:border-white/12'
@@ -3449,7 +3922,7 @@ export function AdminAnimePostStudio({
                                 }
                                 onToast('success', 'تمت تعبئة تفاصيل الخبر — يمكنك ترجمته أو تعديل بوستر الأنمي.');
                               }}
-                              className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-2.5 text-[10px] font-extrabold text-[#8A6510] hover:bg-[#D4AF37]/25 dark:text-[#F2D27A]"
+                              className="inline-flex min-h-[38px] sm:min-h-[30px] items-center gap-1 rounded-md border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-3 sm:px-2.5 text-[11px] sm:text-[10px] font-extrabold text-[#8A6510] hover:bg-[#D4AF37]/25 dark:text-[#F2D27A]"
                             >
                               <Sparkles className="h-3 w-3" />
                               <span>استخدام هذا الخبر</span>
@@ -3472,7 +3945,7 @@ export function AdminAnimePostStudio({
                                   details: nextDetails,
                                 });
                               }}
-                              className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[#E60066]/45 bg-[#E60066]/10 px-2.5 text-[10px] font-extrabold text-[#C80058] hover:bg-[#E60066]/20 disabled:opacity-60 dark:text-[#FF8AB5]"
+                              className="inline-flex min-h-[38px] sm:min-h-[30px] items-center gap-1 rounded-md border border-[#E60066]/45 bg-[#E60066]/10 px-3 sm:px-2.5 text-[11px] sm:text-[10px] font-extrabold text-[#C80058] hover:bg-[#E60066]/20 disabled:opacity-60 dark:text-[#FF8AB5]"
                             >
                               <Languages className="h-3 w-3" />
                               <span>استخدام وترجمة للعربية</span>
@@ -3603,7 +4076,7 @@ export function AdminAnimePostStudio({
                     data-testid="translate-ann-headline-btn"
                     disabled={translatingAnnField !== null || !annHeadline.trim()}
                     onClick={() => void handleTranslateAnnField('headline')}
-                    className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-[#E60066]/40 bg-[#E60066]/10 px-2.5 py-1 text-[11px] font-bold text-[#C80058] hover:bg-[#E60066]/20 disabled:opacity-50 dark:text-[#FF8AB5]"
+                    className="inline-flex min-h-[38px] sm:min-h-[30px] items-center gap-1.5 rounded-lg border border-[#E60066]/40 bg-[#E60066]/10 px-3 sm:px-2.5 py-1.5 sm:py-1 text-[11px] font-bold text-[#C80058] hover:bg-[#E60066]/20 disabled:opacity-50 dark:text-[#FF8AB5]"
                   >
                     {translatingAnnField === 'headline' || translatingAnnField === 'both' ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3740,7 +4213,7 @@ export function AdminAnimePostStudio({
                     data-testid="translate-ann-details-btn"
                     disabled={translatingAnnField !== null || !annDetails.trim()}
                     onClick={() => void handleTranslateAnnField('details')}
-                    className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/12 px-2.5 py-1 text-[10px] font-bold text-[#8A6510] hover:bg-[#D4AF37]/20 disabled:opacity-50 dark:text-[#F2D27A]"
+                    className="inline-flex min-h-[38px] sm:min-h-[28px] items-center gap-1 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/12 px-3 sm:px-2.5 py-1.5 sm:py-1 text-[11px] sm:text-[10px] font-bold text-[#8A6510] hover:bg-[#D4AF37]/20 disabled:opacity-50 dark:text-[#F2D27A]"
                   >
                     {translatingAnnField === 'details' || translatingAnnField === 'both' ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -3793,7 +4266,7 @@ export function AdminAnimePostStudio({
 
               {/* Display Toggles */}
               <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1 text-xs font-semibold text-[#101318] dark:text-[#D4D2CD]">
-                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                <label className="inline-flex min-h-[42px] md:min-h-[36px] cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"
                     checked={annShowAccentStrip}
@@ -3802,7 +4275,7 @@ export function AdminAnimePostStudio({
                   />
                   <span>شريط العاجل العلوي</span>
                 </label>
-                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                <label className="inline-flex min-h-[42px] md:min-h-[36px] cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"
                     checked={annShowDateChip}
@@ -3811,7 +4284,7 @@ export function AdminAnimePostStudio({
                   />
                   <span>إظهار موعد العرض</span>
                 </label>
-                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
+                <label className="inline-flex min-h-[42px] md:min-h-[36px] cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"
                     checked={annShowStudioChip}
@@ -3924,7 +4397,7 @@ export function AdminAnimePostStudio({
         <div
           className={`${
             focusMode ? 'xl:col-span-12' : 'xl:col-span-7 xl:sticky xl:top-20'
-          } order-1 xl:order-2 min-w-0 max-w-full flex flex-col items-center justify-center rounded-2xl border border-[#101318]/10 bg-[#EBEEF3] p-3.5 sm:p-7 dark:border-white/10 dark:bg-[#14171F]`}
+          } order-1 xl:order-2 min-w-0 max-w-full flex flex-col items-center justify-center rounded-2xl border border-[#101318]/10 bg-[#EBEEF3] p-2.5 sm:p-5 lg:p-7 dark:border-white/10 dark:bg-[#14171F]`}
         >
           <div className="mb-3 flex flex-wrap w-full items-center justify-between gap-2 text-xs">
             <span className="font-bold text-[#101318] dark:text-white flex items-center gap-2">
@@ -3974,18 +4447,18 @@ export function AdminAnimePostStudio({
 
           {/* Interactive Carousel Slide Navigator */}
           {templateTab === 'carousel_top' && (
-            <div className="mb-4 flex flex-wrap w-full items-center justify-between gap-2 rounded-xl border border-[#101318]/10 bg-white px-3 py-2 dark:border-white/10 dark:bg-[#181B22]">
+            <div className="mb-3 sm:mb-4 flex w-full items-center justify-between gap-2 rounded-xl border border-[#101318]/10 bg-white px-2.5 sm:px-3 py-2 dark:border-white/10 dark:bg-[#181B22]">
               <button
                 type="button"
                 onClick={() => setCarouselSlideIdx((i) => Math.max(0, i - 1))}
                 disabled={clampedCarouselSlide === 0}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#101318]/12 px-2.5 py-1 text-xs font-bold disabled:opacity-40 dark:border-white/12"
+                className="inline-flex min-h-[40px] sm:min-h-0 shrink-0 items-center gap-1 rounded-lg border border-[#101318]/12 px-2.5 py-1 text-xs font-bold disabled:opacity-40 dark:border-white/12"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
-                <span>السابق</span>
+                <span className="hidden sm:inline">السابق</span>
               </button>
 
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto sm:flex-wrap sm:justify-center">
                 {Array.from({ length: totalCarouselSlides }).map((_, idx) => {
                   const rankNum = countdownOrder ? carouselAnimes.length - idx + 1 : idx;
                   const lbl = idx === 0 ? 'الغلاف' : `#${rankNum}`;
@@ -3994,7 +4467,7 @@ export function AdminAnimePostStudio({
                       key={idx}
                       type="button"
                       onClick={() => setCarouselSlideIdx(idx)}
-                      className={`font-mono-nums rounded-md px-2 py-1 text-[11px] font-bold transition-colors ${
+                      className={`font-mono-nums min-h-[38px] sm:min-h-0 shrink-0 rounded-md px-2.5 sm:px-2 py-1 text-[11px] font-bold transition-colors ${
                         clampedCarouselSlide === idx
                           ? 'bg-[#E60066] text-white'
                           : 'bg-[#EBEEF3] text-[#434956] hover:bg-[#D4AF37]/20 dark:bg-[#101318] dark:text-[#BEBBB5]'
@@ -4010,16 +4483,16 @@ export function AdminAnimePostStudio({
                 type="button"
                 onClick={() => setCarouselSlideIdx((i) => Math.min(totalCarouselSlides - 1, i + 1))}
                 disabled={clampedCarouselSlide >= totalCarouselSlides - 1}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#101318]/12 px-2.5 py-1 text-xs font-bold disabled:opacity-40 dark:border-white/12"
+                className="inline-flex min-h-[40px] sm:min-h-0 shrink-0 items-center gap-1 rounded-lg border border-[#101318]/12 px-2.5 py-1 text-xs font-bold disabled:opacity-40 dark:border-white/12"
               >
-                <span>التالي</span>
+                <span className="hidden sm:inline">التالي</span>
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
 
           {loadingSeason && !isStandaloneEditorialTab(templateTab) ? (
-            <div className="flex h-[320px] sm:h-[520px] w-full max-w-[440px] animate-pulse items-center justify-center rounded-2xl bg-white/60 dark:bg-white/[0.04]">
+            <div className="flex h-[280px] sm:h-[460px] w-full max-w-[440px] animate-pulse items-center justify-center rounded-2xl bg-white/60 dark:bg-white/[0.04]">
               <span className="text-xs font-semibold text-[#646B7A]">
                 {seasonMode === 'all' ? 'جارٍ تجميع أنميات كل المواسم...' : 'جارٍ تحميل بيانات الموسم...'}
               </span>
@@ -4029,7 +4502,7 @@ export function AdminAnimePostStudio({
               <img
                 src={previewUrl}
                 alt="معاينة بوست الأنمي"
-                className={`${focusMode ? 'max-h-[72vh] md:max-h-[82vh]' : 'max-h-[56vh] md:max-h-[76vh]'} block h-auto max-w-full w-auto object-contain`}
+                className={`${focusMode ? 'studio-preview-img-focus' : 'studio-preview-img'} block h-auto max-w-full w-auto object-contain`}
               />
               {showSafeZones && (
                 <div
@@ -4076,7 +4549,7 @@ export function AdminAnimePostStudio({
               )}
             </div>
           ) : (
-            <div className="flex h-[320px] sm:h-[480px] w-full max-w-[440px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#101318]/20 text-xs text-[#646B7A] dark:border-white/15">
+            <div className="flex h-[280px] sm:h-[440px] w-full max-w-[440px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#101318]/20 text-xs text-[#646B7A] dark:border-white/15">
               <span>اختر أنميًا أو قالبًا لبدء المعاينة</span>
             </div>
           )}
@@ -4103,40 +4576,59 @@ export function AdminAnimePostStudio({
               );
             })}
           </div>
-        </div>
-      </div>
 
-      {/* Mobile Sticky Bottom Export & Queue Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#101318]/12 bg-white/95 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)] backdrop-blur-md dark:border-white/12 dark:bg-[#181B22]/95 md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={handleDownloadCurrent}
-            disabled={!previewUrl || rendering}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-2.5 py-2.5 text-xs font-bold text-white hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
-          >
-            <Download className="h-4 w-4 shrink-0" />
-            <span className="truncate">
-              {templateTab === 'carousel_top' ? `(${clampedCarouselSlide + 1})` : 'حفظ'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleShareNative()}
-            disabled={!previewUrl || sharing}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 bg-white px-2.5 py-2.5 text-xs font-bold text-[#101318] dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
-          >
-            <Share2 className="h-4 w-4 shrink-0 text-[#E60066]" />
-            <span>مشاركة</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void quickEnqueueRef.current?.()}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-2.5 py-2.5 text-xs font-bold text-[#9A721E] dark:text-[#F2D27A] whitespace-nowrap"
-          >
-            <CalendarClock className="h-4 w-4 shrink-0" />
-            <span>للطابور</span>
-          </button>
+          {/* Mobile & Tablet Quick Save, Share & Queue Dock (replaces bottom-bar overlap) */}
+          <div className="mt-3 w-full space-y-2 border-t border-[#101318]/10 pt-3 xl:hidden dark:border-white/10">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadCurrent}
+                disabled={!previewUrl || rendering}
+                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#E60066] px-3 py-2 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-[#FF1A75] disabled:opacity-60 whitespace-nowrap"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {templateTab === 'carousel_top'
+                    ? `حفظ الشريحة (${clampedCarouselSlide + 1})`
+                    : 'حفظ التصميم (PNG)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareNative()}
+                disabled={!previewUrl || sharing}
+                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/15 bg-white px-3 py-2 text-xs font-extrabold text-[#101318] transition-colors hover:border-[#E60066] disabled:opacity-60 dark:border-white/15 dark:bg-[#181B22] dark:text-white whitespace-nowrap"
+              >
+                <Share2 className="h-4 w-4 shrink-0 text-[#E60066]" />
+                <span>{sharing ? 'جارٍ التجهيز...' : 'مشاركة مباشرة'}</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleExportZipBundle}
+                disabled={batchExporting || (items.length === 0 && !isStandaloneEditorialTab(templateTab))}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/55 bg-[#D4AF37]/12 px-3 py-2 text-xs font-bold text-[#9A721E] transition-colors hover:bg-[#D4AF37]/20 disabled:opacity-60 dark:text-[#F2D27A] whitespace-nowrap"
+              >
+                <FolderArchive className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {batchExporting
+                    ? 'جارٍ الضغط...'
+                    : templateTab === 'carousel_top'
+                      ? `كل الشرائح (${totalCarouselSlides}) ZIP`
+                      : 'كل المقاسات (ZIP)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void quickEnqueueRef.current?.()}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#101318]/12 bg-white px-3 py-2 text-xs font-bold text-[#434956] transition-colors hover:border-[#D4AF37] dark:border-white/12 dark:bg-[#181B22] dark:text-[#F2D27A] whitespace-nowrap"
+              >
+                <CalendarClock className="h-4 w-4 shrink-0 text-[#D4AF37]" />
+                <span>إضافة للطابور</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

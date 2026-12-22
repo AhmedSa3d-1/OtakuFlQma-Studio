@@ -1072,7 +1072,7 @@ export function AdminAnimeManager({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-semibold text-[#101318] hover:border-[#9A721E] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5] min-h-[38px]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-semibold text-[#101318] hover:border-[#9A721E] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5] min-h-[42px] sm:min-h-[38px]"
           >
             <Download className="h-3.5 w-3.5" />
             <span>CSV</span>
@@ -1081,7 +1081,7 @@ export function AdminAnimeManager({
           <button
             type="button"
             onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-semibold text-[#101318] hover:border-[#9A721E] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5] min-h-[38px]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#101318]/15 bg-white px-3 py-2 text-xs font-semibold text-[#101318] hover:border-[#9A721E] dark:border-white/15 dark:bg-[#181B22] dark:text-[#F5F5F5] min-h-[42px] sm:min-h-[38px]"
           >
             <Download className="h-3.5 w-3.5" />
             <span>JSON</span>
@@ -1092,7 +1092,7 @@ export function AdminAnimeManager({
               type="button"
               disabled={isUpdatingSchedules || isMergingMal}
               onClick={() => void handleUpdateSchedules()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#9A721E]/45 bg-[#9A721E]/10 px-3 py-2 text-xs font-bold text-[#8A6B22] hover:bg-[#9A721E]/20 disabled:opacity-50 dark:border-[#D4AF37]/45 dark:bg-[#D4AF37]/10 dark:text-[#F2D27A] min-h-[38px]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#9A721E]/45 bg-[#9A721E]/10 px-3 py-2 text-xs font-bold text-[#8A6B22] hover:bg-[#9A721E]/20 disabled:opacity-50 dark:border-[#D4AF37]/45 dark:bg-[#D4AF37]/10 dark:text-[#F2D27A] min-h-[42px] sm:min-h-[38px]"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isUpdatingSchedules ? 'animate-spin' : ''}`} />
               <span>{isUpdatingSchedules ? 'جاري تحديث المواعيد...' : 'تحديث مواعيد العرض'}</span>
@@ -1104,7 +1104,7 @@ export function AdminAnimeManager({
               type="button"
               disabled={isMergingMal || isUpdatingSchedules}
               onClick={() => void handleFetchCombined()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E60066]/40 bg-[#E60066]/10 px-3 py-2 text-xs font-bold text-[#E60066] hover:bg-[#E60066]/20 disabled:opacity-50 dark:text-[#FF4D94] min-h-[38px]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E60066]/40 bg-[#E60066]/10 px-3 py-2 text-xs font-bold text-[#E60066] hover:bg-[#E60066]/20 disabled:opacity-50 dark:text-[#FF4D94] min-h-[42px] sm:min-h-[38px]"
             >
               <RotateCcw className={`h-3.5 w-3.5 ${isMergingMal ? 'animate-spin' : ''}`} />
               <span>{isMergingMal ? 'جاري الجلب والدمج...' : 'جلب ودمج (AniList + MAL)'}</span>
@@ -1118,7 +1118,7 @@ export function AdminAnimeManager({
                 setFormError(null);
                 setFormState(createEmptyForm(seasonKey));
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E60066] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#FF1A75] min-h-[38px]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E60066] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#FF1A75] min-h-[44px] sm:min-h-[38px] w-full sm:w-auto justify-center"
             >
               <Plus className="h-4 w-4" />
               <span>إضافة أنمي جديد</span>
@@ -1128,7 +1128,7 @@ export function AdminAnimeManager({
       </div>
 
       {/* Filters Toolbar */}
-      <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#101318]/10 bg-white dark:border-white/[0.08] dark:bg-[#181B22] p-4 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#101318]/10 bg-white dark:border-white/[0.08] dark:bg-[#181B22] p-3.5 sm:p-4 sm:grid-cols-2 lg:grid-cols-6">
         <div className="relative lg:col-span-2">
           <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4B5563] dark:text-[#BEBBB5]" />
           <input
@@ -1139,7 +1139,7 @@ export function AdminAnimeManager({
               setPage(1);
             }}
             placeholder="ابحث بالاسم العربي أو الإنجليزي أو الاستوديو..."
-            className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] py-2 pr-9 pl-3 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[40px]"
+            className="w-full rounded-lg border border-[#101318]/15 bg-[#F6F7F9] py-2 pr-9 pl-3 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[44px] sm:min-h-[40px]"
           />
         </div>
 
@@ -1147,7 +1147,7 @@ export function AdminAnimeManager({
           aria-label="اختيار الموسم"
           value={seasonKey}
           onChange={(e) => setSeasonKey(e.target.value)}
-          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[40px]"
+          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[44px] sm:min-h-[40px]"
         >
           {seasons.map((s) => (
             <option key={s.key} value={s.key}>
@@ -1163,7 +1163,7 @@ export function AdminAnimeManager({
             setFilterCategory(e.target.value as 'all' | AnimeCategory);
             setPage(1);
           }}
-          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[40px]"
+          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[44px] sm:min-h-[40px]"
         >
           <option value="all">كل الأنواع</option>
           {(Object.keys(CATEGORY_LABELS_AR) as AnimeCategory[]).map((cat) => (
@@ -1180,7 +1180,7 @@ export function AdminAnimeManager({
             setFilterReview(e.target.value as 'all' | ContentReviewStatus);
             setPage(1);
           }}
-          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[40px]"
+          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[44px] sm:min-h-[40px]"
         >
           <option value="all">كل حالات المراجعة</option>
           {(Object.keys(REVIEW_STATUS_LABELS) as ContentReviewStatus[]).map((st) => (
@@ -1194,7 +1194,7 @@ export function AdminAnimeManager({
           aria-label="ترتيب النتائج"
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[40px]"
+          className="rounded-lg border border-[#101318]/15 bg-[#F6F7F9] px-3 py-2 text-xs sm:text-sm text-[#101318] dark:border-white/15 dark:bg-[#101318] dark:text-[#F5F5F5] min-h-[44px] sm:min-h-[40px]"
         >
           <option value="popularity">الشعبية والمثبت</option>
           <option value="title">الاسم (أبجديًا)</option>
@@ -1215,39 +1215,39 @@ export function AdminAnimeManager({
             <button
               type="button"
               onClick={() => handleBulkRun('publish')}
-              className="rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+              className="min-h-[38px] sm:min-h-0 rounded-md bg-emerald-600 px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
             >
               نشر
             </button>
             <button
               type="button"
               onClick={() => handleBulkRun('needs_update')}
-              className="rounded-md bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
+              className="min-h-[38px] sm:min-h-0 rounded-md bg-amber-600 px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
             >
               يحتاج تحديث
             </button>
             <button
               type="button"
               onClick={() => handleBulkRun('pin')}
-              className="rounded-md border border-[#9A721E]/50 bg-white dark:bg-[#181B22] px-2.5 py-1.5 text-xs font-semibold text-[#9A721E] dark:text-[#D4AF65]"
+              className="min-h-[38px] sm:min-h-0 rounded-md border border-[#9A721E]/50 bg-white dark:bg-[#181B22] px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-[#9A721E] dark:text-[#D4AF65]"
             >
               تثبيت
             </button>
             <button
               type="button"
               onClick={() => handleBulkRun('hide')}
-              className="rounded-md border border-[#101318]/15 bg-white dark:bg-[#181B22] px-2.5 py-1.5 text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]"
+              className="min-h-[38px] sm:min-h-0 rounded-md border border-[#101318]/15 bg-white dark:bg-[#181B22] px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-[#4B5563] dark:text-[#BEBBB5]"
             >
               إخفاء
             </button>
             {allowAdmin && (
               <>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <select
                     aria-label="نقل المحدد إلى موسم"
                     value={bulkMoveTarget}
                     onChange={(e) => setBulkMoveTarget(e.target.value)}
-                    className="rounded-md border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#101318] px-2 py-1 text-xs"
+                    className="min-h-[38px] sm:min-h-0 rounded-md border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#101318] px-2 py-1 text-xs"
                   >
                     {seasons.map((s) => (
                       <option key={s.key} value={s.key}>
@@ -1258,7 +1258,7 @@ export function AdminAnimeManager({
                   <button
                     type="button"
                     onClick={() => handleBulkRun('move')}
-                    className="rounded-md bg-[#181B22] px-2.5 py-1.5 text-xs font-semibold text-[#D4AF65] border border-[#D4AF65]/40"
+                    className="min-h-[38px] sm:min-h-0 rounded-md bg-[#181B22] px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-[#D4AF65] border border-[#D4AF65]/40"
                   >
                     نقل
                   </button>
@@ -1272,7 +1272,7 @@ export function AdminAnimeManager({
                       label: `${selectedIds.length} أنمي محدد`,
                     })
                   }
-                  className="rounded-md bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                  className="min-h-[38px] sm:min-h-0 rounded-md bg-rose-600 px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
                 >
                   حذف المحدد
                 </button>
@@ -1433,7 +1433,7 @@ export function AdminAnimeManager({
                             onClick={() => setInspectedItem(item)}
                             title="عرض التفاصيل"
                             aria-label={`عرض تفاصيل ${primary}`}
-                            className="rounded-md p-1.5 text-[#4B5563] hover:bg-[#EFF1F5] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/10 dark:hover:text-[#F5F5F5]"
+                            className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md sm:p-1.5 text-[#4B5563] hover:bg-[#EFF1F5] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/10 dark:hover:text-[#F5F5F5]"
                           >
                             <Eye className="h-4 w-4" />
                           </button>
@@ -1445,7 +1445,7 @@ export function AdminAnimeManager({
                                 onClick={() => handleQuickToggle(item, 'pinned')}
                                 title={item.pinned ? 'إلغاء التثبيت' : 'تثبيت'}
                                 aria-label={`تثبيت ${primary}`}
-                                className={`rounded-md p-1.5 ${
+                                className={`inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md sm:p-1.5 ${
                                   item.pinned
                                     ? 'text-[#D4AF65] bg-[#D4AF65]/15'
                                     : 'text-[#4B5563] hover:bg-[#EFF1F5] dark:text-[#BEBBB5] dark:hover:bg-white/10'
@@ -1459,7 +1459,7 @@ export function AdminAnimeManager({
                                 onClick={() => handleQuickToggle(item, 'hidden')}
                                 title={item.hidden ? 'إظهار' : 'إخفاء'}
                                 aria-label={`إخفاء ${primary}`}
-                                className={`rounded-md p-1.5 ${
+                                className={`inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md sm:p-1.5 ${
                                   item.hidden
                                     ? 'text-[#FF1A75] bg-[#E60066]/15'
                                     : 'text-[#4B5563] hover:bg-[#EFF1F5] dark:text-[#BEBBB5] dark:hover:bg-white/10'
@@ -1480,7 +1480,7 @@ export function AdminAnimeManager({
                                 }}
                                 title="تعديل كامل"
                                 aria-label={`تعديل ${primary}`}
-                                className="rounded-md p-1.5 text-[#4B5563] hover:bg-[#EFF1F5] hover:text-[#9A721E] dark:text-[#BEBBB5] dark:hover:bg-white/10 dark:hover:text-[#D4AF65]"
+                                className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md sm:p-1.5 text-[#4B5563] hover:bg-[#EFF1F5] hover:text-[#9A721E] dark:text-[#BEBBB5] dark:hover:bg-white/10 dark:hover:text-[#D4AF65]"
                               >
                                 <Edit3 className="h-4 w-4" />
                               </button>
@@ -1493,7 +1493,7 @@ export function AdminAnimeManager({
                                 }}
                                 title="استنساخ سجل مشابه"
                                 aria-label={`استنساخ ${primary}`}
-                                className="rounded-md p-1.5 text-[#4B5563] hover:bg-[#EFF1F5] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/10 dark:hover:text-[#F5F5F5]"
+                                className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md sm:p-1.5 text-[#4B5563] hover:bg-[#EFF1F5] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:bg-white/10 dark:hover:text-[#F5F5F5]"
                               >
                                 <Copy className="h-4 w-4" />
                               </button>
@@ -1517,7 +1517,7 @@ export function AdminAnimeManager({
                                   }}
                                   title="استعادة الأصل"
                                   aria-label={`استعادة الأصل ${primary}`}
-                                  className="rounded-md p-1.5 text-[#4B5563] hover:bg-[#EFF1F5] dark:text-[#BEBBB5] dark:hover:bg-white/10"
+                                  className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md sm:p-1.5 text-[#4B5563] hover:bg-[#EFF1F5] dark:text-[#BEBBB5] dark:hover:bg-white/10"
                                 >
                                   <RotateCcw className="h-4 w-4" />
                                 </button>
@@ -1529,7 +1529,7 @@ export function AdminAnimeManager({
                                 }
                                 title="حذف الأنمي"
                                 aria-label={`حذف ${primary}`}
-                                className="rounded-md p-1.5 text-rose-600 hover:bg-rose-500/15 dark:text-rose-400"
+                                className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center rounded-md sm:p-1.5 text-rose-600 hover:bg-rose-500/15 dark:text-rose-400"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -1556,7 +1556,7 @@ export function AdminAnimeManager({
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#101318]/15 dark:border-white/15 disabled:opacity-40"
+                className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-[#101318]/15 dark:border-white/15 disabled:opacity-40"
                 aria-label="الصفحة السابقة"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -1565,7 +1565,7 @@ export function AdminAnimeManager({
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#101318]/15 dark:border-white/15 disabled:opacity-40"
+                className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-[#101318]/15 dark:border-white/15 disabled:opacity-40"
                 aria-label="الصفحة التالية"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -1581,17 +1581,17 @@ export function AdminAnimeManager({
           role="dialog"
           aria-modal="true"
           aria-labelledby="anime-cms-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2.5 sm:p-5 backdrop-blur-sm"
         >
           <form
             noValidate
             onSubmit={handleSaveForm}
-            className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] p-5 sm:p-6 space-y-5"
+            className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#101318]/15 bg-white dark:border-white/15 dark:bg-[#181B22] p-4 sm:p-6 space-y-4 sm:space-y-5"
           >
             <div className="flex items-center justify-between border-b border-[#101318]/10 dark:border-white/10 pb-3">
               <h3
                 id="anime-cms-modal-title"
-                className="font-display text-lg font-bold text-[#101318] dark:text-[#F5F5F5]"
+                className="font-display text-base sm:text-lg font-bold text-[#101318] dark:text-[#F5F5F5]"
               >
                 {formState.mode === 'create'
                   ? 'إضافة أنمي جديد'
@@ -1606,7 +1606,7 @@ export function AdminAnimeManager({
                   setFormState(null);
                 }}
                 aria-label="إغلاق النافذة"
-                className="rounded-lg p-1.5 text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-[#F5F5F5]"
+                className="inline-flex h-10 w-10 sm:h-auto sm:w-auto items-center justify-center rounded-lg sm:p-1.5 text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-[#F5F5F5]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1721,7 +1721,7 @@ export function AdminAnimeManager({
             </div>
 
             {/* Metadata Grid */}
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
               <div className="space-y-1">
                 <label className="block text-xs font-medium text-[#4B5563] dark:text-[#BEBBB5]">
                   الموسم والسنة
@@ -1873,7 +1873,7 @@ export function AdminAnimeManager({
             </div>
 
             {/* Schedule, Studios, Genres */}
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-5">
               <div className="space-y-1">
                 <label className="block text-xs font-medium text-[#4B5563] dark:text-[#BEBBB5]">
                   سنة العرض
@@ -2317,8 +2317,8 @@ export function AdminAnimeManager({
             )}
 
             {/* Flags */}
-            <div className="flex flex-wrap items-center gap-6 border-t border-[#101318]/10 dark:border-white/10 pt-3">
-              <label className="inline-flex items-center gap-2 text-xs font-medium">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6 border-t border-[#101318]/10 dark:border-white/10 pt-3">
+              <label className="inline-flex min-h-[42px] sm:min-h-0 cursor-pointer items-center gap-2 text-xs font-medium">
                 <input
                   type="checkbox"
                   checked={formState.pinned}
@@ -2328,7 +2328,7 @@ export function AdminAnimeManager({
                 <span>تثبيت في أعلى القائمة (Pinned)</span>
               </label>
 
-              <label className="inline-flex items-center gap-2 text-xs font-medium">
+              <label className="inline-flex min-h-[42px] sm:min-h-0 cursor-pointer items-center gap-2 text-xs font-medium">
                 <input
                   type="checkbox"
                   checked={formState.hidden}
@@ -2349,21 +2349,21 @@ export function AdminAnimeManager({
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => {
                   setFormError(null);
                   setFormState(null);
                 }}
-                className="rounded-lg border border-[#101318]/15 px-4 py-2 text-xs sm:text-sm text-[#4B5563] dark:border-white/15 dark:text-[#BEBBB5]"
+                className="min-h-[44px] sm:min-h-0 rounded-lg border border-[#101318]/15 px-4 py-2 text-xs sm:text-sm text-[#4B5563] dark:border-white/15 dark:text-[#BEBBB5]"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={savingForm}
-                className="rounded-lg bg-[#E60066] px-6 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#FF1A75] disabled:opacity-50"
+                className="min-h-[44px] sm:min-h-0 rounded-lg bg-[#E60066] px-6 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#FF1A75] disabled:opacity-50"
               >
                 {savingForm ? 'جاري الحفظ...' : 'حفظ البيانات'}
               </button>

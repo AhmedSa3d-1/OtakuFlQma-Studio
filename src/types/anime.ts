@@ -385,11 +385,11 @@ export type NewPuzzleGameKind =
 
 export type SilhouetteCropMode = 'silhouette' | 'crop_zoom' | 'blur_shadow';
 
-export type OddOneOutCriterion = 'studio' | 'genre' | 'year';
+export type OddOneOutCriterion = 'studio' | 'genre' | 'year' | 'custom';
 
 export type EmojiHintType = 'none' | 'year' | 'studio' | 'genre' | 'custom';
 
-export type QuickTriviaStyle = 'trivia' | 'quote';
+export type QuickTriviaStyle = 'trivia' | 'true_false' | 'quote';
 
 export type ExtendedAnimePostKind =
   | 'hidden_gems'
@@ -402,5 +402,11 @@ export type AnnouncementLayoutStyle = 'news_flash' | 'poster_hero' | 'split_aler
 
 export type RankThreeMetric = 'score' | 'popularity' | 'year' | 'custom';
 
-export type ExtraPuzzleGameKind = 'rank_three';
+export type ExtraPuzzleGameKind =
+  | 'rank_three'
+  | 'budget_squad'
+  | 'perk_vs_curse'
+  | 'hot_take_trial'
+  | 'who_am_i_cards';
+
 

@@ -67,7 +67,7 @@ export function MultiPlatformCaptionBox({
       </div>
 
       {/* Platform Tabs (thumb-friendly horizontal scroll on mobile) */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-0.5 md:grid md:grid-cols-4 md:overflow-visible">
+      <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5 md:grid md:grid-cols-4 md:overflow-visible">
         {captions.map((item) => {
           const active = item.platform === activePlatform;
           return (

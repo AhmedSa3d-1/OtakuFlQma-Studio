@@ -75,7 +75,7 @@ export function GlobalAnimeSearchBox({
             <Globe className="h-3.5 w-3.5 text-[#02A9FF]" />
             <span>{label}</span>
           </label>
-          <div className="inline-flex rounded-lg border border-[#101318]/12 bg-white/80 p-0.5 text-[10px] font-bold dark:border-white/12 dark:bg-[#101318]">
+          <div className="inline-flex rounded-lg border border-[#101318]/12 bg-white/80 p-0.5 text-[11px] sm:text-[10px] font-bold dark:border-white/12 dark:bg-[#101318]">
             {(
               [
                 { id: 'both', text: 'الكل' },
@@ -87,7 +87,7 @@ export function GlobalAnimeSearchBox({
                 key={opt.id}
                 type="button"
                 onClick={() => setScope(opt.id)}
-                className={`rounded-md px-2 py-0.5 transition-colors ${
+                className={`min-h-[38px] sm:min-h-0 rounded-md px-3 sm:px-2 py-1 sm:py-0.5 transition-colors ${
                   scope === opt.id
                     ? 'bg-[#02A9FF] text-white'
                     : 'text-[#4B5563] hover:text-[#101318] dark:text-[#BEBBB5] dark:hover:text-white'
@@ -101,16 +101,16 @@ export function GlobalAnimeSearchBox({
       )}
 
       <div className="relative">
-        <Search className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#646B7A]" />
+        <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 sm:h-3.5 sm:w-3.5 -translate-y-1/2 text-[#646B7A]" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={placeholder}
-          className={`${compact ? 'min-h-[38px]' : 'min-h-[42px]'} w-full rounded-lg border border-[#101318]/15 bg-white pr-9 pl-8 text-xs text-[#101318] outline-none focus:border-[#02A9FF] dark:border-white/15 dark:bg-[#181B22] dark:text-white`}
+          className={`${compact ? 'min-h-[42px] sm:min-h-[38px]' : 'min-h-[44px] sm:min-h-[42px]'} w-full rounded-lg border border-[#101318]/15 bg-white pr-9 pl-11 sm:pl-8 text-xs text-[#101318] outline-none focus:border-[#02A9FF] dark:border-white/15 dark:bg-[#181B22] dark:text-white`}
         />
         {loading ? (
-          <Loader2 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#02A9FF]" />
+          <Loader2 className="pointer-events-none absolute left-3 sm:left-2.5 top-1/2 h-4 w-4 sm:h-3.5 sm:w-3.5 -translate-y-1/2 animate-spin text-[#02A9FF]" />
         ) : query ? (
           <button
             type="button"
@@ -120,9 +120,9 @@ export function GlobalAnimeSearchBox({
               setHasSearched(false);
             }}
             aria-label="مسح البحث"
-            className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#646B7A] hover:bg-black/10 dark:hover:bg-white/10"
+            className="absolute left-1.5 sm:left-2 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 sm:h-6 sm:w-6 items-center justify-center rounded-md text-[#646B7A] hover:bg-black/10 dark:hover:bg-white/10"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
           </button>
         ) : null}
       </div>

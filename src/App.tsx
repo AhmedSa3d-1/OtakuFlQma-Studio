@@ -168,21 +168,21 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen flex flex-col bg-[#F5F6F8] text-[#101318] dark:bg-[#101318] dark:text-[#FFFFFF] transition-colors duration-200">
-        {/* Clean 3-Zone Admin Studio Top Bar */}
-        <header className="sticky top-0 z-40 border-b border-[#9A721E]/25 bg-white/80 backdrop-blur-[16px] dark:border-[#D4AF37]/25 dark:bg-[#101318]/85 shadow-[0_8px_32px_-16px_rgba(16,19,24,0.16)] dark:shadow-[0_12px_36px_-16px_rgba(0,0,0,0.75)] transition-colors duration-200">
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+        {/* Clean 3-Zone Admin Studio Top Bar (scrolls away cleanly on <lg so workspace header + bottom nav stay under 15% cap; sticky on desktop) */}
+        <header className="relative lg:sticky lg:top-0 z-40 border-b border-[#9A721E]/25 bg-white/85 backdrop-blur-[16px] dark:border-[#D4AF37]/25 dark:bg-[#101318]/90 shadow-[0_6px_24px_-14px_rgba(16,19,24,0.14)] dark:shadow-[0_12px_36px_-16px_rgba(0,0,0,0.75)] transition-colors duration-200">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 sm:gap-3 px-3 py-1.5 sm:px-6 sm:py-2.5">
             {/* Zone 1: Brand Identity */}
-            <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 whitespace-nowrap shrink-0 min-w-0">
               <img
                 src={logoSrc}
                 alt="شعار أوتاكو في القمة - OtakuFlQma"
-                className="h-9 sm:h-10 w-auto max-w-[136px] object-contain"
+                className="h-8 sm:h-10 w-auto max-w-[116px] sm:max-w-[136px] object-contain"
               />
               <span
                 aria-hidden="true"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#9A721E]/35 bg-[#D4AF37]/12 text-[#9A721E] dark:border-[#D4AF37]/40 dark:bg-[#D4AF37]/15 dark:text-[#F2D27A] shrink-0"
+                className="inline-flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[#9A721E]/35 bg-[#D4AF37]/12 text-[#9A721E] dark:border-[#D4AF37]/40 dark:bg-[#D4AF37]/15 dark:text-[#F2D27A] shrink-0"
               >
-                <Crown className="h-4 w-4 fill-[#D4AF37]/25" />
+                <Crown className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-[#D4AF37]/25" />
               </span>
               <div className="hidden sm:flex flex-col leading-tight">
                 <span className="font-display text-sm font-extrabold text-[#101318] dark:text-[#FFFFFF]">
@@ -195,9 +195,9 @@ export default function App() {
             </div>
 
             {/* Zone 2: Active Season Indicator */}
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#434956] dark:text-[#D4D2CD] whitespace-nowrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-[#434956] dark:text-[#D4D2CD] whitespace-nowrap min-w-0">
               <span className="hidden md:inline text-[#646B7A] dark:text-[#9297A2]">الموسم النشط:</span>
-              <span className="font-display font-bold text-[#9A721E] dark:text-[#F2D27A]">
+              <span className="font-display font-bold text-[#9A721E] dark:text-[#F2D27A] truncate">
                 {currentSeasonOption.labelAr}
               </span>
             </div>
@@ -241,7 +241,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleRetryFirestore}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#E60066] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#FF1A75]"
+                  className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 rounded-lg bg-[#E60066] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#FF1A75]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>إعادة المحاولة</span>
@@ -268,9 +268,9 @@ export default function App() {
           </Suspense>
         </main>
 
-        <footer className="bg-[#F5F6F8] dark:bg-[#101318] transition-colors duration-200">
+        <footer className="bg-[#F5F6F8] dark:bg-[#101318] pb-20 lg:pb-0 transition-colors duration-200">
           <div aria-hidden="true" className="gold-hairline" />
-          <div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6 text-xs text-[#434956] dark:text-[#D4D2CD]">
+          <div className="mx-auto flex max-w-[1600px] flex-col gap-2 sm:gap-3 px-4 py-4 sm:py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6 text-xs text-[#434956] dark:text-[#D4D2CD]">
             <div className="flex items-center gap-2.5">
               <Crown className="h-3.5 w-3.5 text-[#9A721E] dark:text-[#D4AF37]" aria-hidden="true" />
               <span className="font-display font-bold text-[#101318] dark:text-[#FFFFFF]">
