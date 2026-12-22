@@ -327,7 +327,13 @@ function sanitizeDraft(raw: Record<string, unknown>, idx: number): AiTemplateDra
 
   const rawHeadline = str('headline', 140, 'أبرز أخبار وترشيحات الأنمي اليوم');
   const rawTitle = str('animeTitleAr', 120, rawHeadline);
-  const rawEnglish = str('englishTitle', 120);
+  let rawEnglish = str('englishTitle', 120);
+  if (rawEnglish) {
+    rawEnglish = rawEnglish
+      .replace(/\s*(?:production committee|committee|لجنة الإنتاج|لجنة انتاج).*/i, '')
+      .replace(/^[\s:.,\-–—!]+|[\s:.,\-–—!]+$/g, '')
+      .trim();
+  }
   const cleanEnglish =
     rawEnglish && rawEnglish.trim().toLowerCase() !== rawTitle.trim().toLowerCase()
       ? rawEnglish
@@ -336,13 +342,21 @@ function sanitizeDraft(raw: Record<string, unknown>, idx: number): AiTemplateDra
   const cleanPrevDate =
     rawPrevDate && rawPrevDate !== 'الموعد السابق' ? rawPrevDate : undefined;
 
+  let rawQuery = str('animeQuery', 120, cleanEnglish || rawTitle || 'Anime');
+  if (rawQuery) {
+    rawQuery = rawQuery
+      .replace(/\s*(?:production committee|committee|لجنة الإنتاج|لجنة انتاج).*/i, '')
+      .replace(/^[\s:.,\-–—!]+|[\s:.,\-–—!]+$/g, '')
+      .trim();
+  }
+
   return {
     id: `ai-draft-${Date.now()}-${idx}`,
     templateKind,
     templateLabelAr: TEMPLATE_LABEL_AR[templateKind],
     hookTitle: str('hookTitle', 120, 'مقترح بوست اليوم'),
     reasonAr: str('reasonAr', 220, 'محتوى جاهز للنشر بجودة عالية وتفاعل قوي.'),
-    animeQuery: str('animeQuery', 120, str('englishTitle', 120, rawTitle || 'Anime')),
+    animeQuery: rawQuery,
     secondAnimeQuery: str('secondAnimeQuery', 120) || undefined,
     badgeText: str('badgeText', 50, templateKind === 'anime_announcement' ? 'خبر عاجل' : 'بوست اليوم'),
     headline: rawHeadline,

@@ -43,6 +43,8 @@ export interface StudioStyleConfig {
   imageOffsetY?: number; // -100..100
   scrimOpacity?: number; // 0.2..1.0
   showFooter: boolean;
+  footerVariant?: 'classic' | 'compact';
+  footerTagline?: string;
 }
 
 export interface StudioThemePalette {

@@ -1,4 +1,4 @@
-import { auth } from '../firebase';
+import { auth } from '../firebase/index';
 import { isFirebaseAdminSignedIn } from '../firebase/firestoreStore';
 import type { AnimeItem, SeasonName } from '../types/anime';
 import { getDisplayTitle } from './animeFilter';
@@ -89,6 +89,9 @@ export interface AiTemplateDraft {
   showCta?: boolean;
   showSource?: boolean;
   showFooter?: boolean;
+  showAccentStrip?: boolean;
+  showDateChip?: boolean;
+  showStudioChip?: boolean;
   footerVariant?: 'classic' | 'compact';
   footerTagline?: string;
   socialCaption: string;
@@ -292,6 +295,97 @@ async function generateStaticFreeDailySuggestions(params: {
   };
 }
 
+const KNOWN_STUDIOS = [
+  'polygon pictures',
+  'mappa',
+  'ufotable',
+  'cloverworks',
+  'wit studio',
+  'kyoto animation',
+  'a-1 pictures',
+  'bones',
+  'madhouse',
+  'toei animation',
+  'pierrot',
+  'david production',
+  'j.c.staff',
+  'trigger',
+  'sunrise',
+  'production i.g',
+  'doga kobo',
+  'troyca',
+  'lerche',
+  'science saru',
+  'white fox',
+  'kinema citrus',
+  'silver link',
+  'shaft',
+  'tms entertainment',
+  'lidenfilms',
+  'olm',
+  'p.a. works',
+  'orange',
+  'studio bind',
+  'c-station',
+  'studio deen',
+  'feel',
+  'nexus',
+  'passione',
+  'geno studio',
+  'millepensee',
+  'project no.9',
+  'emt squared',
+  'engi',
+  'telecom animation film',
+];
+
+function isStudioText(s: string): boolean {
+  const lower = s.toLowerCase().trim();
+  if (KNOWN_STUDIOS.some((st) => lower === st || lower.includes(st))) return true;
+  if (/^(?:استوديو|انتاج|إنتاج|studio)\s*[:：]/i.test(s)) return true;
+  if (
+    /\b(?:pictures|animation|studio|works|films|entertainment)\b/i.test(lower) &&
+    !/committee|production committee/i.test(lower)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function cleanStudioName(s: string): string {
+  return s.replace(/^(?:استوديو|انتاج|إنتاج|studio)\s*[:：]?\s*/i, '').trim();
+}
+
+function isCopyrightOrCommittee(s: string): boolean {
+  return /[©&]|copyright|production committee|لجنة الإنتاج|\bcommittee\b|kodansha|shueisha|kadokawa|shogakukan|square enix/i.test(
+    s
+  );
+}
+
+function isAnnouncementBadge(s: string): boolean {
+  return /^(?:إعلان|اعلان|الكشف عن|رسمياً|رسميا|موسم|الموسم|تأكيد|حلقة خاصة|فيلم|teaser|announcement|season|movie)(?:\s+|$)/i.test(
+    s
+  );
+}
+
+function isLatinTitle(s: string): boolean {
+  return (
+    /^[A-Za-z0-9'’:\-., ]+$/.test(s) &&
+    s.length <= 50 &&
+    !/^(?:news|update|breaking|announcement|official)$/i.test(s.trim())
+  );
+}
+
+function isArabicShortTitle(s: string): boolean {
+  const words = s.trim().split(/\s+/);
+  return (
+    words.length >= 1 &&
+    words.length <= 4 &&
+    s.length <= 35 &&
+    !/^(?:تحذير|عاجل|المصدر|الموعد|تأجيل|موعد|يبدأ|يعرض)/.test(s)
+  );
+}
+
 export function parseNewsTextToDraftFields(rawInput: string, translatedInput?: string) {
   const raw = rawInput.trim();
   const translated = (translatedInput ?? rawInput).trim();
@@ -301,7 +395,8 @@ export function parseNewsTextToDraftFields(rawInput: string, translatedInput?: s
   const isEpisode = /(episode\s*\d+|الحلقة|موعد عرض|broadcast|airing)/i.test(lowerAll);
   const isQuote = /(quote|قال|يقول|اقتباس|«|"|”)/i.test(lowerAll) && raw.length < 280;
 
-  const epMatch = raw.match(/(?:episode|ep\.?|الحلقة)\s*#?(\d+)/i) ||
+  const epMatch =
+    raw.match(/(?:episode|ep\.?|الحلقة)\s*#?(\d+)/i) ||
     translated.match(/(?:الحلقة)\s*#?(\d+)/i);
   const episodeNumber = epMatch ? `الحلقة ${epMatch[1]}` : 'الحلقة القادمة';
 
@@ -313,35 +408,29 @@ export function parseNewsTextToDraftFields(rawInput: string, translatedInput?: s
 
   const rawLines = translated
     .split(/\n+/)
-    .map((l) => l.trim())
+    .map((l) => cleanLine(l))
     .filter(Boolean);
-
-  // Extract explicit previous/new dates from Arabic or English patterns
-  const AR_MONTHS =
-    '(?:يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)';
-  const EN_MONTHS =
-    '(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
-  const DATE_TOKEN = `(?:\\d{1,2}\\s+${AR_MONTHS}|${EN_MONTHS}\\s+\\d{1,2}|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)`;
 
   let previousDateText = '';
   let releaseDateText = '';
+  let studioName = '';
   let sourceNote = '';
+  let badgeText = '';
   let ctaText = '';
-  let headlineFromText = '';
-  let animeTitleFromText = '';
-
-  const noiseStrippedLines: string[] = [];
+  let englishTitle = '';
+  let animeTitleAr = '';
+  let headline = '';
+  const remainingLines: string[] = [];
 
   for (const line of rawLines) {
-    const cleaned = cleanLine(line);
-    if (!cleaned) continue;
+    if (!line) continue;
 
     // Skip pure handles / hashtags / branding lines
-    if (/^(?:@[\w.]+|#\S+(?:\s+#\S+)*|OtakuFlQma)$/i.test(cleaned)) continue;
-    if (/من القمة نتابع عالم الأنمي/i.test(cleaned)) continue;
+    if (/^(?:@[\w.]+|#\S+(?:\s+#\S+)*|OtakuFlQma)$/i.test(line)) continue;
+    if (/من القمة نتابع عالم الأنمي/i.test(line)) continue;
 
-    // Check inline "الموعد السابق: X ← الموعد الجديد: Y" or "X → Y"
-    const prevMatch = cleaned.match(
+    // Check inline delay dates e.g. "الموعد السابق: X ← الموعد الجديد: Y"
+    const prevMatch = line.match(
       /(?:الموعد السابق|القديم|previous date|originally(?:\s+scheduled)?(?:\s+for)?)\s*[:：]\s*([^←→•|\n]+?)(?=(?:\s*(?:←|→|الموعد الجديد|الجديد|new date|•|\||$)))/i
     );
     if (prevMatch?.[1]) {
@@ -350,7 +439,7 @@ export function parseNewsTextToDraftFields(rawInput: string, translatedInput?: s
         previousDateText = candidate.slice(0, 48);
       }
     }
-    const newMatch = cleaned.match(
+    const newMatch = line.match(
       /(?:الموعد الجديد|الجديد|new date|rescheduled(?:\s+to)?|now airs)\s*[:：]\s*([^←→•|\n]+?)(?=(?:\s*(?:•|\||$)))/i
     );
     if (newMatch?.[1]) {
@@ -361,157 +450,165 @@ export function parseNewsTextToDraftFields(rawInput: string, translatedInput?: s
     }
 
     // Source extraction
-    const srcMatch = cleaned.match(/^(?:المصدر|source)\s*[:：]\s*(.+)$/i);
+    const srcMatch = line.match(/^(?:المصدر|source)\s*[:：]\s*(.+)$/i);
     if (srcMatch?.[1]) {
       sourceNote = srcMatch[1].replace(/[@#]\S+/g, '').replace(/\s*·\s*$/, '').trim().slice(0, 80);
       continue;
     }
 
     // Interactive question / CTA extraction
-    if (/(?:ما رأيك|شاركنا|اكتب رأيك|هل أنت متحمس|هل تتابع|تعليقك|توقعاتك)/.test(cleaned) && !ctaText) {
-      ctaText = cleaned.replace(/@[\w.]+/g, '').replace(/#\S+/g, '').trim().slice(0, 96);
+    if (/(?:ما رأيك|شاركنا|اكتب رأيك|هل أنت متحمس|هل تتابع|تعليقك|توقعاتك)/.test(line) && !ctaText) {
+      ctaText = line.replace(/@[\w.]+/g, '').replace(/#\S+/g, '').trim().slice(0, 96);
       continue;
     }
 
-    // Strip embedded inline metadata phrases before deciding if it's a useful note line
-    if (/^(?:الموعد السابق|الموعد الجديد|previous date|new date)\s*[:：]/i.test(cleaned)) {
+    if (/^(?:الموعد السابق|الموعد الجديد|previous date|new date)\s*[:：]/i.test(line)) {
       continue;
     }
-    if (/لا توجد حلقة/.test(cleaned)) {
-      // e.g. "🔴 29 ديسمبر: لا توجد حلقة • 5 يناير: الحلقة 13"
-      const pairDates = cleaned.match(new RegExp(DATE_TOKEN, 'gi'));
-      if (pairDates && pairDates.length >= 2) {
-        if (!previousDateText) previousDateText = pairDates[0].trim();
-        if (!releaseDateText) releaseDateText = pairDates[1].trim();
+    if (/لا توجد حلقة/.test(line)) {
+      continue;
+    }
+
+    // Studio check
+    if (isStudioText(line) && !studioName) {
+      studioName = cleanStudioName(line);
+      continue;
+    }
+
+    // Copyright / Committee check
+    if (isCopyrightOrCommittee(line) && !sourceNote) {
+      sourceNote = line.replace(/^[©&]\s*/, '').trim().slice(0, 80);
+      continue;
+    }
+
+    // Announcement badge check
+    if (isAnnouncementBadge(line) && !badgeText) {
+      badgeText = line.slice(0, 60);
+      continue;
+    }
+
+    // Release date / year check
+    const dateMatch =
+      line.match(/(?:يبدأ البث في|موعد العرض|يعرض في|العرض في|البث في|بث|premiere|broadcast|airing)\s*[:：]?\s*([^\n•|]+)/i) ||
+      line.match(/^\b(202[4-9]|203\d)\b$/) ||
+      line.match(/(?:شتاء|ربيع|صيف|خريف)\s+\d{4}/);
+    if (dateMatch) {
+      if (!releaseDateText && !isDelay) {
+        releaseDateText = (dateMatch[1] || dateMatch[0]).trim().slice(0, 48);
       }
       continue;
     }
 
-    noiseStrippedLines.push(cleaned);
+    remainingLines.push(line);
   }
 
-  // Fallback date extraction from full text (e.g., "December 29 ... January 5" or "29 ديسمبر ... 5 يناير")
-  if (!previousDateText || !releaseDateText) {
-    const allDates = translated.match(new RegExp(DATE_TOKEN, 'gi')) || raw.match(new RegExp(DATE_TOKEN, 'gi')) || [];
-    const uniqueDates = Array.from(new Set(allDates.map((d) => d.trim()).filter(Boolean)));
-    if (isDelay && uniqueDates.length >= 2) {
-      if (!previousDateText) previousDateText = uniqueDates[0];
-      if (!releaseDateText) releaseDateText = uniqueDates[1];
-    } else if (!releaseDateText && uniqueDates.length >= 1) {
-      releaseDateText = uniqueDates[0];
+  // Look for title from "من أنمي <TITLE>" or "لأنمي <TITLE>"
+  for (let i = 0; i < remainingLines.length; i++) {
+    const l = remainingLines[i];
+    const fromAnime = l.match(/(?:من أنمي|لأنمي|أنمي)\s+(.+)$/i);
+    if (fromAnime?.[1]) {
+      animeTitleAr = fromAnime[1]
+        .replace(/(?:بعد|بسبب|إلى|حتى)\s+.+$/, '')
+        .replace(/[@#]\S+/g, '')
+        .trim();
+      headline = l
+        .replace(/^(?:عاجل\s*[:：]\s*)/i, '')
+        .replace(
+          new RegExp(`\\s*(?:من أنمي|لأنمي|أنمي)\\s+${animeTitleAr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*$`, 'i'),
+          ''
+        )
+        .trim();
+      remainingLines.splice(i, 1);
+      break;
     }
   }
 
-  // Extract inline "المصدر: ..." even if concatenated on the same line
-  if (!sourceNote) {
-    const inlineSrc = translated.match(/(?:المصدر|source)\s*[:：]\s*([^\n@#|•]+?)(?=(?:\s*(?:ما رأيك|شاركنا|@|#|\||$)))/i);
-    if (inlineSrc?.[1]) {
-      sourceNote = inlineSrc[1].trim().replace(/[•·]+$/, '').trim().slice(0, 80);
+  // Find standalone Latin title (e.g., TANK CHAIR) and check if adjacent line is short Arabic title
+  const filteredLines: string[] = [];
+  for (let i = 0; i < remainingLines.length; i++) {
+    const l = remainingLines[i];
+    if (isLatinTitle(l) && !englishTitle) {
+      englishTitle = l
+        .replace(/\s*(?:production committee|committee|لجنة الإنتاج).*/i, '')
+        .replace(/^[\s:.,\-–—!]+|[\s:.,\-–—!]+$/g, '')
+        .trim();
+      if (i > 0 && isArabicShortTitle(remainingLines[i - 1]) && !animeTitleAr) {
+        animeTitleAr = remainingLines[i - 1];
+      }
+    } else {
+      filteredLines.push(l);
     }
   }
 
-  const firstUseful = noiseStrippedLines[0] || cleanLine(rawLines[0] || '') || translated.slice(0, 120);
-
-  // Extract anime title cleanly from "تأجيل الحلقة 13 من أنمي <TITLE>" or quotes
-  const arFromPattern = firstUseful.match(/(?:من أنمي|لأنمي|أنمي)\s+(.+)$/i);
-  const quotedTitle = raw.match(/["'«“]([^"'»”]{2,70})["'»”]/)?.[1]?.trim();
-
-  if (arFromPattern?.[1]) {
-    animeTitleFromText = arFromPattern[1]
-      .replace(/(?:بعد|بسبب|إلى|حتى)\s+.+$/, '')
-      .replace(/[@#]\S+/g, '')
-      .trim();
-    headlineFromText = firstUseful
-      .replace(/^(?:عاجل\s*[:：]\s*)/i, '')
-      .replace(new RegExp(`\\s*(?:من أنمي|لأنمي|أنمي)\\s+${animeTitleFromText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*$`, 'i'), '')
-      .trim();
-  } else if (quotedTitle) {
-    animeTitleFromText = quotedTitle;
-    headlineFromText = firstUseful;
-  } else {
-    animeTitleFromText = firstUseful;
-    headlineFromText = isDelay
-      ? 'تأجيل رسمي للحلقة القادمة'
-      : isEpisode
-        ? 'ترقبوا عرض الحلقة الجديدة'
-        : firstUseful;
+  // Remove animeTitleAr from filteredLines if it was matched
+  if (animeTitleAr) {
+    const idx = filteredLines.indexOf(animeTitleAr);
+    if (idx !== -1) filteredLines.splice(idx, 1);
   }
 
-  if (!headlineFromText || headlineFromText.toLowerCase() === animeTitleFromText.toLowerCase()) {
-    headlineFromText = isDelay
+  // If animeTitleAr not yet set and we have multiple lines, look for a short Arabic title phrase
+  if (!animeTitleAr && filteredLines.length > 1) {
+    const shortIdx = filteredLines.findIndex(isArabicShortTitle);
+    if (shortIdx !== -1) {
+      animeTitleAr = filteredLines[shortIdx];
+      filteredLines.splice(shortIdx, 1);
+    }
+  }
+
+  // First remaining line becomes headline/hook
+  if (!headline && filteredLines.length > 0) {
+    headline = filteredLines[0];
+    filteredLines.shift();
+  }
+
+  if (!animeTitleAr && headline) {
+    animeTitleAr = headline;
+  }
+
+  if (!headline || headline.toLowerCase() === animeTitleAr.toLowerCase()) {
+    headline = isDelay
       ? `تأجيل رسمي لـ ${episodeNumber}`
       : isEpisode
         ? `موعد عرض ${episodeNumber}`
-        : firstUseful;
+        : badgeText || 'الكشف عن إعلان وتفاصيل جديدة';
   }
 
-  // Extract clean English title only if there is a genuine Latin title fragment (not leading punctuation/numbers)
-  const latinTitleMatches = raw.match(/[A-Za-z][A-Za-z0-9'’:!\-., ]{2,70}[A-Za-z0-9!?)]/g) || [];
-  const cleanedEnglish =
-    latinTitleMatches
-      .map((s) =>
-        s
-          .replace(/\b(?:OtakuFlQma|Facebook|Instagram|Threads|Source|Breaking|Episode|Delayed|Delay|News|Update)\b/gi, '')
-          .replace(/^[\s:.,\-–—!]+|[\s:.,\-–—!]+$/g, '')
-          .replace(/\s+/g, ' ')
-          .trim()
-      )
-      .filter((s) => s.length >= 4 && !/^\d+$/.test(s))
-      .sort((a, b) => b.length - a.length)[0] || '';
+  const animeQuery = (englishTitle || animeTitleAr).slice(0, 80);
 
-  const englishTitle =
-    cleanedEnglish &&
-    cleanedEnglish.toLowerCase() !== animeTitleFromText.toLowerCase() &&
-    !/^[:\d\s]+$/.test(cleanedEnglish)
-      ? cleanedEnglish.slice(0, 80)
-      : undefined;
-
-  const animeQuery = (englishTitle || quotedTitle || animeTitleFromText).slice(0, 80);
-
-  // Clean details: exclude headline, anime title, dates, source, CTA, handles, hashtags
+  // Clean details: exclude headline, anime title, studio, year, dates, source, CTA, handles
   const normCmp = (v: string) => v.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
-  const hlNorm = normCmp(headlineFromText);
-  const titleNorm = normCmp(animeTitleFromText);
-  const ctaNorm = normCmp(ctaText);
+  const hlNorm = normCmp(headline);
+  const titleNorm = normCmp(animeTitleAr);
+  const engNorm = englishTitle ? normCmp(englishTitle) : '';
+  const studioNorm = studioName ? normCmp(studioName) : '';
 
-  const detailLines = noiseStrippedLines
-    .slice(1)
-    .map((l) =>
-      l
-        .replace(/(?:المصدر|source)\s*[:：]\s*[^•\n]+/gi, '')
-        .replace(/(?:الموعد السابق|الموعد الجديد)\s*[:：]\s*[^←→•\n]+/gi, '')
-        .replace(/[←→]+/g, ' ')
-        .replace(/@[\w.]+/g, '')
-        .replace(/#\S+/g, '')
-        .replace(/ما رأيك[\s\S]*$/i, '')
-        .replace(/شاركنا[\s\S]*$/i, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-    )
-    .filter((l) => {
-      if (!l || l.length < 4) return false;
-      const n = normCmp(l);
-      if (!n) return false;
-      if (n === hlNorm || n === titleNorm) return false;
-      if (ctaNorm && n.includes(ctaNorm)) return false;
-      return true;
-    });
+  const detailLines = filteredLines.filter((l) => {
+    if (!l || l.length < 3) return false;
+    const n = normCmp(l);
+    if (!n) return false;
+    if (n === hlNorm || n === titleNorm || (engNorm && n === engNorm) || (studioNorm && n === studioNorm)) {
+      return false;
+    }
+    return true;
+  });
 
-  const details = detailLines.join(' · ').slice(0, 220);
+  const details = detailLines.join(' · ').slice(0, 240);
 
   return {
     isDelay,
     isEpisode,
     isQuote,
     episodeNumber,
-    headline: headlineFromText.slice(0, 120),
-    animeTitleAr: animeTitleFromText.slice(0, 90),
+    badgeText: badgeText || (isDelay ? 'عاجل · تنبيه تأجيل' : isEpisode ? 'موعد حلقة' : 'خبر عاجل'),
+    headline: headline.slice(0, 120),
+    animeTitleAr: animeTitleAr.slice(0, 90),
     englishTitle,
     animeQuery,
     previousDateText: previousDateText || undefined,
     releaseDateText: releaseDateText || undefined,
+    studioName: studioName || undefined,
     details,
-    ctaText: ctaText || 'ما رأيك بهذا الخبر؟ شاركنا تعليقك!',
+    ctaText: ctaText || (isDelay ? 'ما رأيك بهذا الخبر؟ شاركنا تعليقك!' : 'ما رأيك بهذا الإعلان؟ شاركنا تعليقك!'),
     sourceNote: sourceNote || '',
   };
 }
@@ -558,13 +655,9 @@ async function convertNewsStaticFree(params: {
     templateLabelAr:
       AI_TEMPLATE_OPTIONS.find((o) => o.id === chosenKind)?.label || 'خبر / إعلان عاجل',
     hookTitle: parsed.animeTitleAr.slice(0, 110),
-    reasonAr: 'تم تنسيق الخبر واستخراج التواريخ والعنوان تلقائياً بدون تكرار.',
+    reasonAr: 'تم استخراج اسم الأنمي والبوستر وتفاصيل الإعلان تلقائياً وبأعلى دقة.',
     animeQuery: parsed.animeQuery,
-    badgeText: parsed.isDelay
-      ? 'عاجل · تنبيه تأجيل'
-      : chosenKind === 'episode_alert'
-        ? 'موعد حلقة'
-        : 'خبر عاجل',
+    badgeText: parsed.badgeText,
     ribbonText: parsed.isDelay
       ? '🚨 تنبيه عاجل · تأجيل عرض الحلقة'
       : '🔔 موعد نزول الحلقة الجديدة',
@@ -575,6 +668,8 @@ async function convertNewsStaticFree(params: {
     episodeNumber: parsed.episodeNumber,
     previousDateText: parsed.previousDateText,
     releaseDateText: parsed.releaseDateText || (parsed.isDelay ? 'يُعلن لاحقاً' : 'قريباً'),
+    studioName: parsed.studioName,
+    formatLabel: parsed.badgeText?.includes('موسم') ? 'الموسم الثاني' : 'TV أنمي',
     alertMode: parsed.isDelay ? 'delay' : 'release',
     urgencyMode: parsed.isDelay || /(breaking|urgent|عاجل|رسمي)/i.test(raw + translated) ? 'breaking' : 'new',
     ctaText: parsed.ctaText,
@@ -582,11 +677,8 @@ async function convertNewsStaticFree(params: {
     textAlign: 'right',
     socialCaption: [
       `📢 ${parsed.headline} — ${parsed.animeTitleAr}`,
-      parsed.previousDateText && parsed.releaseDateText
-        ? `📅 الموعد السابق: ${parsed.previousDateText} ← الموعد الجديد: ${parsed.releaseDateText}`
-        : parsed.releaseDateText
-          ? `📅 ${parsed.releaseDateText}`
-          : '',
+      parsed.releaseDateText ? `📅 موعد العرض: ${parsed.releaseDateText}` : '',
+      parsed.studioName ? `🎬 إنتاج استوديو: ${parsed.studioName}` : '',
       parsed.details,
       parsed.ctaText,
       '#أخبار_الأنمي #OtakuFlQma',
@@ -903,15 +995,18 @@ export async function renderAiDraftToTemplateImage(params: {
       sourceNote: draft.sourceNote || 'المصدر: أخبار الأنمي الرسمية',
       ctaText: draft.ctaText,
       announcementLayout: 'news_flash',
-      showAccentStrip: true,
-      showDateChip: Boolean(draft.releaseDateText),
-      showStudioChip: Boolean(draft.studioName),
+      showAccentStrip: draft.showAccentStrip ?? true,
+      showDateChip: draft.showDateChip ?? Boolean(draft.releaseDateText),
+      showStudioChip: draft.showStudioChip ?? Boolean(draft.studioName),
       dateLabelText: new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }),
       seasonLabelAr,
       seasonLabelEn,
       aspect,
       theme,
-      style,
+      style: {
+        ...style,
+        showFooter: draft.showFooter ?? style.showFooter,
+      },
       brand,
     };
     const image = await renderExtendedAnimePostCanvas(cfg);

@@ -4005,38 +4005,18 @@ function drawAnnouncementFooter(
   handle: string | undefined,
   platforms: string[] | undefined,
   accentHex: string,
-  showFooter: boolean
+  showFooter: boolean,
+  style?: Partial<StudioStyleConfig>
 ): void {
   if (!showFooter) return;
-  const safeHandle = (handle || '@OtakuFlQma').trim() || '@OtakuFlQma';
-  const safePlatforms = (platforms && platforms.length > 0 ? platforms : ['Facebook', 'Instagram', 'Threads']).join('  ·  ');
-  const y = height - 40;
-
-  ctx.save();
-  // Subtle full-width hairline divider
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(56, y - 28);
-  ctx.lineTo(width - 56, y - 28);
-  ctx.stroke();
-
-  // Center accent dash on divider
-  ctx.fillStyle = accentHex;
-  drawRoundedRect(ctx, width / 2 - 44, y - 30, 88, 3.5, 2);
-  ctx.fill();
-
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 17px ${STUDIO_MONO_FONT_FAMILY}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-  fillTextCenteredExact(
-    ctx,
-    isolateLtr(`${safeHandle}   ·   ${safePlatforms}`),
-    width / 2,
-    y + 2,
-    width - 112
-  );
-  ctx.restore();
+  drawStudioFooter(ctx, width, height, {
+    handle,
+    platforms,
+    accentHex,
+    variant: style?.footerVariant || 'compact',
+    tagline: style?.footerTagline,
+    style,
+  });
 }
 
 function drawBroadcastTopStrip(
@@ -4120,16 +4100,59 @@ async function renderAnimeAnnouncementPost(
 
   const posterImg = await loadImageSmart(config.posterImageUrl);
 
-  const titleText = (config.animeTitle || '').trim() || 'عنوان الأنمي الجديد';
-  const engSub = (config.englishTitle || '').trim();
-  const headlineText =
-    (config.headline || '').trim() ||
-    (isBreaking
+  const normCmp = (s: string) =>
+    (s || '')
+      .toLowerCase()
+      .replace(/[\s\p{P}\p{S}\u064B-\u065F\u0670]+/gu, '')
+      .trim();
+
+  let rawTitle = (config.animeTitle || '').trim();
+  let rawHeadline = (config.headline || '').trim();
+  let rawEng = (config.englishTitle || '').trim();
+
+  // Strip trailing "Production Committee", "Committee", "لجنة الإنتاج", etc.
+  rawEng = rawEng
+    .replace(/\s*(?:production committee|committee|لجنة الإنتاج|لجنة انتاج).*/i, '')
+    .replace(/^[\s:.,\-–—!]+|[\s:.,\-–—!]+$/g, '')
+    .trim();
+
+  // Deduplicate between title and headline to avoid duplicate text above & below poster
+  const isDuplicateTitleAndHeadline =
+    Boolean(rawTitle && rawHeadline) && normCmp(rawTitle) === normCmp(rawHeadline);
+
+  let headlineText = rawHeadline;
+  let titleText = rawTitle;
+
+  if (isDuplicateTitleAndHeadline) {
+    if (config.badgeText && normCmp(config.badgeText) !== normCmp(rawTitle)) {
+      headlineText = config.badgeText;
+    } else {
+      headlineText = isBreaking
+        ? 'رسمياً: الكشف عن تفاصيل وبوستر الأنمي'
+        : 'إعلان رسمي جديد وتفاصيل الأنمي';
+    }
+  }
+
+  if (!titleText) {
+    titleText = rawEng || 'عنوان الأنمي الجديد';
+  }
+  if (!headlineText) {
+    headlineText = isBreaking
       ? 'رسمياً: الكشف عن أنمي جديد مع بوستر دعائي!'
-      : 'إعلان رسمي جديد عن أنمي منتظر!');
+      : 'إعلان رسمي جديد عن أنمي منتظر!';
+  }
+
   const badgeText =
     (config.badgeText || '').trim() ||
     (isBreaking ? 'خبر عاجل · إعلان رسمي' : 'خبر جديد · أنمي قادم');
+
+  // English subtitle: keep only if not equal to titleText or headlineText
+  const engSub =
+    rawEng &&
+    normCmp(rawEng) !== normCmp(titleText) &&
+    normCmp(rawEng) !== normCmp(headlineText)
+      ? rawEng
+      : '';
   const detailsText = (config.subDetails || '').trim();
   const releaseText = (config.releaseDateText || '').trim();
   const studioText = (config.studioName || '').trim();
@@ -4390,7 +4413,8 @@ async function renderAnimeAnnouncementPost(
       config.brand.socialHandle,
       config.brand.socialPlatforms,
       accentHex,
-      resolved.showFooter
+      resolved.showFooter !== false,
+      resolved
     );
     return canvasToPngResult(canvas);
   }
@@ -4773,7 +4797,8 @@ async function renderAnimeAnnouncementPost(
       config.brand.socialHandle,
       config.brand.socialPlatforms,
       accentHex,
-      resolved.showFooter
+      resolved.showFooter !== false,
+      resolved
     );
     return canvasToPngResult(canvas);
   }
@@ -4848,7 +4873,8 @@ async function renderAnimeAnnouncementPost(
   const hlFontSize = isStory ? 44 : isSquare ? 30 : 38;
   const hlFont = `900 ${hlFontSize}px ${displayFont}`;
   const hlLineH = Math.round(hlFontSize * 1.44);
-  const hlLines = measureLines(headlineText, hlFont, textW, 2);
+  const isDuplicateInCard = normCmp(headlineText) === normCmp(titleText);
+  const hlLines = isDuplicateInCard ? [] : measureLines(headlineText, hlFont, textW, 2);
 
   ctx.textBaseline = 'middle';
   ctx.font = hlFont;
@@ -5044,7 +5070,8 @@ async function renderAnimeAnnouncementPost(
     config.brand.socialHandle,
     config.brand.socialPlatforms,
     accentHex,
-    resolved.showFooter
+    resolved.showFooter !== false,
+    resolved
   );
 
   return canvasToPngResult(canvas);

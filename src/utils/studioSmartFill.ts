@@ -7,9 +7,11 @@ const ANILIST_GRAPHQL_URL = 'https://graphql.anilist.co';
 
 function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 5500): Promise<Response> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const safeSetTimeout = typeof window !== 'undefined' ? window.setTimeout : setTimeout;
+  const safeClearTimeout = typeof window !== 'undefined' ? window.clearTimeout : clearTimeout;
+  const timer = safeSetTimeout(() => controller.abort(), timeoutMs);
   return fetch(url, { ...init, signal: controller.signal }).finally(() => {
-    window.clearTimeout(timer);
+    safeClearTimeout(timer);
   });
 }
 
@@ -177,7 +179,15 @@ export async function lookupAniListPosterByTitle(
   title: string,
   catalog: AnimeItem[] = []
 ): Promise<{ titleArOrEn: string; imageUrl: string; bannerUrl: string }> {
-  const norm = title.trim().toLowerCase();
+  const cleanTitle = title
+    .replace(/\s*(?:production committee|committee|لجنة الإنتاج|official|teaser).*/i, '')
+    .replace(/^[\s:.,\-–—!«»"']+|[\s:.,\-–—!«»"']+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const searchTarget = cleanTitle || title.trim();
+  const norm = searchTarget.toLowerCase();
+
   const local = catalog.find((item) => {
     const tEn = (item.title.english || '').toLowerCase();
     const tRom = (item.title.romaji || '').toLowerCase();
@@ -199,7 +209,12 @@ export async function lookupAniListPosterByTitle(
   try {
     const query = `
       query ($search: String) {
-        Media(search: $search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+        anime: Media(search: $search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+          title { romaji english }
+          coverImage { extraLarge large }
+          bannerImage
+        }
+        any: Media(search: $search, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
           title { romaji english }
           coverImage { extraLarge large }
           bannerImage
@@ -211,16 +226,16 @@ export async function lookupAniListPosterByTitle(
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ query, variables: { search: title } }),
+        body: JSON.stringify({ query, variables: { search: searchTarget } }),
       },
-      4500
+      5000
     );
     if (resp.ok) {
-      const json = (await resp.json()) as { data?: { Media?: any } };
-      const m = json.data?.Media;
+      const json = (await resp.json()) as { data?: { anime?: any; any?: any } };
+      const m = json.data?.anime || json.data?.any;
       if (m) {
         return {
-          titleArOrEn: String(m.title?.english || m.title?.romaji || title),
+          titleArOrEn: String(m.title?.english || m.title?.romaji || searchTarget),
           imageUrl: String(m.bannerImage || m.coverImage?.extraLarge || m.coverImage?.large || ''),
           bannerUrl: String(m.bannerImage || m.coverImage?.extraLarge || ''),
         };
@@ -229,7 +244,7 @@ export async function lookupAniListPosterByTitle(
   } catch {
     // ignore
   }
-  return { titleArOrEn: title, imageUrl: '', bannerUrl: '' };
+  return { titleArOrEn: searchTarget, imageUrl: '', bannerUrl: '' };
 }
 
 export interface LiveAiringAlertData {
